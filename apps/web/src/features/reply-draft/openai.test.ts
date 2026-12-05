@@ -98,6 +98,20 @@ describe("createOpenAIReplyGenerator", () => {
     expect(() => format.$parseRaw(JSON.stringify({ projectId: "x" }))).toThrow();
   });
 
+  it("送るプロンプトに、返信対象から決めた <language> が入る（docs/designdoc/demo-english.md の「AI」）", async () => {
+    async function sentUser(targetText: string): Promise<string> {
+      const { client, parse } = fakeClient(async () => parsedResponse());
+      await createOpenAIReplyGenerator(() => client, MODEL).generate({ ...INPUT, targetText });
+      const [params] = parse.mock.calls[0] as [{ input: { role: string; content: string }[] }];
+      expect(params.input[0]?.content).toContain("<language> の言語で書く");
+      return params.input[1]?.content ?? "";
+    }
+    expect(await sentUser(INPUT.targetText)).toContain("<language>ja</language>");
+    expect(
+      await sentUser("From: Emily Carter <emily.carter@company-b.example>\nHi, when will the pilot start?"),
+    ).toContain("<language>en</language>");
+  });
+
   it.each([
     ["タイムアウト", new APIConnectionTimeoutError(), "timeout"],
     ["API の失敗（5xx）", new APIError(500, undefined, "boom", undefined), "api_error"],

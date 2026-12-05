@@ -36,11 +36,32 @@ describe("buildReplyPrompt", () => {
   it("system は入力によらず同じで、設計メモの 4 つの指示を含む", () => {
     const { system } = buildReplyPrompt(INPUT);
     expect(buildReplyPrompt({ ...INPUT, targetText: "Hello", instruction: "" }).system).toBe(system);
-    expect(system).toContain("返信対象と同じ言語で書く");
+    expect(system).toContain("<language> の言語で書く（ja は日本語、en は英語）");
     expect(system).toContain("資料に書かれている場合だけ書き、その文に根拠の引用を付ける");
     expect(system).toContain("「確認中」");
     expect(system).toContain("社内向けの予定や事情");
     expect(system).toContain("<instruction> があれば、それを最優先する");
+  });
+
+  it("返信対象から言語を決めて user に <language> を入れ、system は <language> に従うよう指示する", () => {
+    const ja = buildReplyPrompt(INPUT);
+    expect(ja.user).toContain("<instruction>日程は確認中と伝えて</instruction>\n\n<language>ja</language>");
+    expect(ja.user).not.toContain("<language>en</language>");
+
+    // 指示が日本語でも、返信対象が英語なら en（docs/designdoc/demo-english.md の「決めたこと」11）
+    const en = buildReplyPrompt({
+      ...INPUT,
+      targetText: "From: Emily Carter <emily.carter@company-b.example>\nHi, when will the pilot start?",
+    });
+    expect(en.user).toContain("<language>en</language>");
+    expect(en.user).not.toContain("<language>ja</language>");
+    expect(en.user.split("<language>")).toHaveLength(2);
+
+    // system は言語によらず同じで、<language> の説明と書き方を含む
+    expect(en.system).toBe(ja.system);
+    expect(ja.system).toContain("- <language>: 返信を書く言語（ja は日本語、en は英語）");
+    expect(ja.system).toContain("1. <language> の言語で書く（ja は日本語、en は英語）。");
+    expect(ja.system).not.toContain("返信対象と同じ言語で書く");
   });
 
   it("立場がなければ括弧を付けない", () => {
@@ -131,6 +152,7 @@ describe("buildReplyPrompt（仮の案件）", () => {
         ].join("\n"),
         `<target>\n${INPUT.targetText}\n</target>`,
         "<instruction>日程は確認中と伝えて</instruction>",
+        "<language>ja</language>",
         "<target> への返信案を作ってください。",
       ].join("\n\n"),
     );
