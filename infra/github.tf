@@ -103,6 +103,17 @@ locals {
   }
 }
 
+# bug と enhancement は GitHub がリポジトリ作成時に作る既定のラベル。既存のものを取り込んで管理する
+import {
+  to = github_issue_label.this["bug"]
+  id = "${var.repository_name}:bug"
+}
+
+import {
+  to = github_issue_label.this["enhancement"]
+  id = "${var.repository_name}:enhancement"
+}
+
 resource "github_issue_label" "this" {
   for_each = local.issue_labels
 
