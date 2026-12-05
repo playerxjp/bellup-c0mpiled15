@@ -11,18 +11,23 @@ datasource db {
 }
 
 model User {
-  id            String       @id
-  name          String
-  email         String
-  emailVerified Boolean      @default(false)
-  image         String?
-  createdAt     DateTime     @default(now())
-  updatedAt     DateTime     @updatedAt
-  sessions      Session[]
-  accounts      Account[]
-  members       Member[]
-  invitations   Invitation[]
-  replyDrafts   ReplyDraft[]
+  id              String       @id
+  name            String
+  email           String
+  emailVerified   Boolean      @default(false)
+  image           String?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  sessions        Session[]
+  accounts        Account[]
+  members         Member[]
+  invitations     Invitation[]
+  replyDrafts     ReplyDraft[]
+  // 登録した人（docs/designdoc/registration.md の「データ」）
+  createdClients  Client[]     @relation("ClientCreatedBy")
+  createdContacts Contact[]    @relation("ContactCreatedBy")
+  createdProjects Project[]    @relation("ProjectCreatedBy")
+  createdSources  Source[]     @relation("SourceCreatedBy")
 
   @@unique([email])
   @@map("user")
@@ -157,6 +162,8 @@ model Client {
   name           String
   contacts       Contact[]
   projects       Project[]
+  createdById    String?
+  createdBy      User?        @relation("ClientCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 
@@ -175,6 +182,8 @@ model Contact {
   email          String? // 小文字にそろえて保存する
   projects       ProjectContact[]
   replyDrafts    ReplyDraft[]
+  createdById    String?
+  createdBy      User?            @relation("ContactCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
 
@@ -195,6 +204,8 @@ model Project {
   contacts       ProjectContact[]
   sources        Source[]
   replyDrafts    ReplyDraft[]
+  createdById    String?
+  createdBy      User?            @relation("ProjectCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
 
@@ -226,6 +237,8 @@ model Source {
   name           String
   body           String
   citations      ReplyDraftSource[]
+  createdById    String?
+  createdBy      User?              @relation("SourceCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   createdAt      DateTime           @default(now())
   updatedAt      DateTime           @updatedAt
 

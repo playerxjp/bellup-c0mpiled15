@@ -2,7 +2,7 @@
 
 - Issue: #30
 - 状態: 決定
-- 実装:
+- 実装: #64（基盤）
 
 ## 背景と目的
 
@@ -214,14 +214,16 @@ Server Action は種類ごとに `actions.ts` に置く（`(registry)/clients/ac
 |---|---|
 | `schema.ts` | 4 種類の作成・編集の zod スキーマ（`clientInputSchema`・`contactInputSchema`・`projectInputSchema`・`sourceInputSchema`）、上限の定数（`NAME_MAX_LENGTH`・`TITLE_MAX_LENGTH`・`EMAIL_MAX_LENGTH`・`SUMMARY_MAX_LENGTH`・`SOURCE_BODY_MAX_LENGTH`・`PROJECT_SOURCES_MAX_COUNT`・`PROJECT_SOURCES_TOTAL_MAX_LENGTH`）とメッセージ（`REGISTRATION_MESSAGES`）、`SourceKind` は reply-draft の `sourceKindSchema` を使う |
 | `types.ts` | `Db`、`Actor`（`{ organizationId, userId }`）、一覧と詳細の型（`ClientListItem`・`ClientDetail`・`ContactDetail`・`ProjectDetail`・`SourceDetail`）、結果の型（`MutationResult`・`DeleteResult`・`FieldErrors`） |
-| `errors.ts` | `toDuplicateResult(error, field)`（`P2002` を `duplicate` に変える）、`isForeignKeyViolation(error)`（`P2003`） |
+| `errors.ts` | `toDuplicateResult(error, field, message)`（`P2002` を `duplicate` に変える。`name` の欄はクライアント・案件・資料でメッセージが違うので、メッセージも渡す）、`isForeignKeyViolation(error)`（`P2003`）、`toInvalidResult(zodError)`（zod の失敗を欄ごとに最初の理由 1 つの `invalid` にする） |
 | `clients.ts` | `listClients(db, organizationId)`、`getClient(db, organizationId, id)`、`createClient(db, actor, input)`、`updateClient(db, actor, id, input)`、`deleteClient(db, organizationId, id)` |
 | `contacts.ts` | `getContact`、`listContactsOfClient(db, organizationId, clientId)`（案件のフォームの選択肢）、`createContact`、`updateContact`、`deleteContact` |
 | `projects.ts` | `getProject`、`createProject`、`updateProject`、`deleteProject`、`checkProjectContacts(contacts, clientId)`（純粋な関数。選んだ相手がすべてそのクライアントのものか） |
-| `sources.ts` | `getSource`、`createSource`、`updateSource`、`deleteSource`、`checkProjectSourceLimit({ count, totalLength, body, replacingLength })`（純粋な関数） |
+| `sources.ts` | `getSource`、`createSource(db, actor, projectId, input)`（案件は作成のときだけ引数で渡す）、`updateSource`、`deleteSource`、`checkProjectSourceLimit({ count, totalLength, body, replacingLength })`（純粋な関数） |
 
 - 読み取り関数は見つからなければ `null`、書き込み関数は `{ ok: false, reason: "not_found" }` を返す。どれも `organizationId` で絞る。
 - 作成では `createdById` に `actor.userId` を入れる。編集では変えない。
+- 結果の型（`types.ts`）: 作成・編集は `{ ok: true, id }`／`{ ok: false, reason: "not_found" }`／`{ ok: false, reason, fieldErrors }`（`invalid`・`duplicate` と、相手の `contact_in_projects`（`clientId` の欄）、資料の `project_source_limit`（`body` の欄））。削除は成功時に移り先の親の ID（相手・案件は `clientId`、資料は `projectId`）を添え、削除できない理由には件数や案件名を添える。
+- 画面の共通（`(registry)/_lib/context.ts`・`_components/`、基盤で作る）: `requireRegistryContext()`、Server Action 用の `requireRegistryActionContext()`（所属がなければ `AuthorizationError("forbidden")`）、ページ用の `requireRegistryPageContext(pathname)`（未ログインなら `/login?next=<pathname>`、所属がなければ `null`）。部品は `FieldError`（欄の理由）、`DeleteDialog`（削除の確認。`deleteXxx.bind(null, id)` を受け取り、削除できなければ Action が返した理由を表示する）、`NoMembership`（「組織に所属していません」）、`RecordStamp`（作成者・作成日時・更新日時）。
 
 ## データ
 
