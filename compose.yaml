@@ -1,0 +1,42 @@
+# ローカル開発用。作業用コンテナ（workspace）と PostgreSQL（db）を定義する（bootstrap 1.8）。
+# Dev Container を使わずホストから開発する場合は `docker compose up -d db` だけでよい。
+services:
+  workspace:
+    build:
+      context: .
+      dockerfile: .devcontainer/Dockerfile
+    command: sleep infinity
+    volumes:
+      - .:/workspace:cached
+      - node_modules:/workspace/node_modules
+      - mise-data:/home/vscode/.local/share/mise
+    environment:
+      # コンテナ内の DB 接続先は Compose のサービス名を使う
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/app
+      DATABASE_URL_UNPOOLED: postgresql://postgres:postgres@db:5432/app
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: app
+    ports:
+      # ホストの外から開けないよう localhost にだけ公開する（開発用の固定パスワードのため）
+      # 5432 が使用中なら POSTGRES_HOST_PORT で変える（apps/web/.env の接続先も合わせる）
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d app"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  db-data:
+  node_modules:
+  mise-data:

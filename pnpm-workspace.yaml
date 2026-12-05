@@ -1,0 +1,30 @@
+packages:
+  - "apps/*"
+
+# --- サプライチェーン対策 ---
+# pnpm 12 の既定値と同じだが、レビューで見えるように、また既定値が変わっても保たれるように明示する。
+
+# 公開から 24 時間（分で指定）経っていないバージョンは解決しない。乗っ取られた版の多くは公開後すぐに見つかって取り下げられる。
+minimumReleaseAge: 1440
+# 条件を満たす版がないときに、古い版へ黙って切り替えずに失敗させる
+minimumReleaseAgeStrict: true
+# 以前の版より信頼の根拠（provenance など）が弱い版への更新を拒否する
+trustPolicy: no-downgrade
+# 個別に許可した版。追加するときは理由と確認した内容を書き、版を上げたら外せるか見直す。
+trustPolicyExclude:
+  # 7.9.1 までは trusted publishing（provenance あり）、7.10.0 以降は prismabot のトークンで provenance なし。
+  # 公式リリース https://github.com/prisma/orm/releases/tag/7.10.1 を確認した（2026-12-05）。
+  - prisma@7.10.1
+# 推移的依存が Git リポジトリや tarball の URL を指すことを禁止する
+blockExoticSubdeps: true
+
+# インストール時のスクリプトは allowBuilds に載せたものだけ実行する。未許可のものがあればインストールを失敗させる。
+strictDepBuilds: true
+dangerouslyAllowAllBuilds: false
+allowBuilds:
+  "@prisma/engines": true
+  esbuild: true
+  prisma: true
+
+# package.json の engines（Node 26）と異なる Node でのインストールを止める
+engineStrict: true

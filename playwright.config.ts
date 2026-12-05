@@ -1,0 +1,27 @@
+import { defineConfig, devices } from "@playwright/test";
+
+const bypassSecret = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
+
+export default defineConfig({
+  testDir: "tests/e2e",
+  retries: process.env.CI ? 1 : 0,
+  reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
+  use: {
+    // 起動済みのアプリを明示して検証する（bootstrap 1.7）
+    baseURL: process.env.E2E_BASE_URL ?? "http://localhost:3000",
+    // トレースはリクエストヘッダーを記録するため、bypass シークレットを使うときは残さない（bootstrap 3.5）
+    trace: bypassSecret ? "off" : "retain-on-failure",
+    screenshot: "only-on-failure",
+    // Vercel Preview の保護を通過し、以後は Cookie で通過する（bootstrap 3.5）
+    extraHTTPHeaders: bypassSecret
+      ? {
+          "x-vercel-protection-bypass": bypassSecret,
+          "x-vercel-set-bypass-cookie": "true",
+        }
+      : {},
+  },
+  projects: [
+    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
+    { name: "mobile", use: { ...devices["Pixel 7"] } },
+  ],
+});

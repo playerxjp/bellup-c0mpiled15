@@ -1,0 +1,31 @@
+{
+  "name": "bellup-c0mpiled15",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "packageManager": "pnpm@12.26.0",
+  "engines": {
+    "node": "26.x"
+  },
+  "scripts": {
+    "dev": "pnpm --filter web dev",
+    "setup:dev": "bash scripts/setup-dev.sh",
+    "db:migrate": "pnpm --filter web exec prisma migrate dev",
+    "db:generate": "pnpm --filter web exec prisma generate",
+    "typecheck": "pnpm --filter web exec tsc --noEmit",
+    "test": "vitest run",
+    "build": "pnpm --filter web build",
+    "verify": "pnpm db:generate && biome ci . && pnpm typecheck && pnpm test && pnpm build",
+    "e2e": "playwright test",
+    "auth:generate": "pnpm --filter web exec pnpm dlx @better-auth/cli@1 generate --config src/server/auth/index.ts --yes"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@commitlint/cli": "21.3.0",
+    "@commitlint/config-conventional": "21.3.0",
+    "@playwright/test": "1.65.2",
+    "@types/node": "26.6.11",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

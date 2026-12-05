@@ -1,0 +1,20 @@
+node_modules/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Prisma Client の生成物（1.5）
+apps/web/src/server/db/generated/
+
+# ローカル設定（変数名は .env.example を参照）
+.env
+.env.*
+!.env.example
+
+# Playwright
+test-results/
+playwright-report/
+
+.DS_Store

@@ -1,0 +1,16 @@
+{
+  "name": "bellup-c0mpiled15",
+  "dockerComposeFile": ["../compose.yaml"],
+  "service": "workspace",
+  "runServices": ["workspace", "db"],
+  "workspaceFolder": "/workspace",
+  "remoteUser": "vscode",
+  // Compose の node_modules ボリュームは root 所有で作られるため、所有者を直してから共通手順を呼ぶ
+  "postCreateCommand": "sudo chown -R vscode /workspace/node_modules /home/vscode/.local/share/mise && bash scripts/bootstrap.sh",
+  "forwardPorts": [3000],
+  "customizations": {
+    "vscode": {
+      "extensions": ["biomejs.biome", "Prisma.prisma", "ms-playwright.playwright"]
+    }
+  }
+}
