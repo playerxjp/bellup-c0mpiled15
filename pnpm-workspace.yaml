@@ -25,6 +25,8 @@ allowBuilds:
   "@prisma/engines": true
   esbuild: true
   prisma: true
+  # electron-builder の依存。Windows のインストーラー（Squirrel）用に 7-Zip のバイナリを選ぶだけで、macOS 版のビルドには要らない
+  electron-winstaller: false
 
 # package.json の engines（Node 26）と異なる Node でのインストールを止める
 engineStrict: true

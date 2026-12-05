@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
 import { authClient } from "./auth-client";
 
 export function LogoutButton() {
@@ -24,11 +25,11 @@ export function LogoutButton() {
 
   return (
     <>
-      <button type="button" onClick={onClick} disabled={pending}>
+      <Button type="button" variant="outline" size="sm" onClick={onClick} disabled={pending}>
         ログアウト
-      </button>
+      </Button>
       {failed && (
-        <p role="alert" style={{ color: "#b00020" }}>
+        <p role="alert" className="text-sm text-destructive">
           ログアウトできませんでした。もう一度お試しください
         </p>
       )}

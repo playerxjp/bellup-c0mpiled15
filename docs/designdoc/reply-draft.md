@@ -1,8 +1,8 @@
 # 根拠付きの返信案
 
 - Issue: #24
-- 状態: 決定
-- 実装: #38（基盤）、#39（照合と記録）、#40（ログイン画面）
+- 状態: 実装済み
+- 実装: #38（基盤）、#39（照合と記録）、#40（ログイン画面）、#43（AI の生成と引用の検証）、#46（デスクトップアプリ）、#63（返信画面と Server Action と E2E）、#65（AI の切り替え）
 
 ## 背景と目的
 
@@ -25,7 +25,7 @@
   - クリップボードの読み書き。preload の `contextBridge` で `window.bellup` だけを渡す（下の「デスクトップアプリと画面の取り決め」）
   - メニューバー（トレイ）に常駐し、「開く」「ログイン画面を開く」「終了」を置く
 - **安全のための設定。** `contextIsolation: true`・`sandbox: true`・`nodeIntegration: false`。設定した bellup の URL の origin 以外へは移動させず（`will-navigate` で止め、`setWindowOpenHandler` は外部ブラウザーで開く）、IPC は送り元のフレームの origin を確かめてから応じる。
-- **開く URL はビルド時の設定。** 既定は本番の URL、開発では `http://localhost:3000`。Preview は Vercel Authentication で保護されているので、デスクトップアプリからは使わない。
+- **開く URL はビルド時の設定（`BELLUP_URL`）。** 開発では `http://localhost:3000`。本番のプロジェクトがまだないため、配布用のビルド（`pnpm desktop:dist:mac`）では既定値を持たせず `BELLUP_URL` を必須にする（#36 で変更。本番の URL が決まったら既定値にする）。Preview は Vercel Authentication で保護されているので、デスクトップアプリからは使わない。
 - **対象の OS は macOS だけ**（モックは ⌘ 操作）。コードは Windows でも動く書き方にするが、Windows 版の配布と確認は今回の対象外。
 - **配布は署名なしのローカルビルドまで。** 署名・公証（Apple Developer のアカウントが要る）と自動更新は別の issue にする。画面の更新は Web 側で届くので、シェルの更新頻度は低い。
 
@@ -59,9 +59,12 @@
 
 メールアドレスのない同姓同名の相手（#25 の質問 6 の補足）は、3 の規則で先に現れる方になる。区別できない場合の候補の選び直しは #27 で検討する。
 
-### AI: Claude API の structured outputs で、文ごとの根拠と引用を返させる
+### AI: OpenAI API（既定）か Claude API の structured outputs で、文ごとの根拠と引用を返させる
 
-- `@anthropic-ai/sdk` の `messages.parse` に zod のスキーマ（`zodOutputFormat`、`output_config.format`）を渡し、次の形で返させる。
+- **AI の切り替え（#62 で追加）。** 環境変数 `AI_PROVIDER`（`openai` | `anthropic`）で選ぶ。未設定・空なら `openai`。それ以外の値は起動時ではなく生成時に設定の誤りとして失敗（`api_error`）にする。依頼者の指示「OpenAI API も使えるようにして、デフォルトを OpenAI API に」による。`createReplyGenerator({ useStub })` の呼び方と `ReplyGeneration` の形は変えない。
+- どちらの AI にも同じ zod のスキーマ（`modelOutputSchema`）と同じプロンプト（`buildReplyPrompt`）を渡し、次の形で返させる。
+  - OpenAI: 公式 SDK `openai` の Responses API の `responses.parse` に `text.format: zodTextFormat(modelOutputSchema, "reply_draft")` を渡し、`output_parsed` を使う（[Structured model outputs](https://developers.openai.com/api/docs/guides/structured-outputs)）。`zodTextFormat` は strict な JSON Schema にし、`modelOutputSchema` はすべての項目が必須でそのまま使える。
+  - Claude: `@anthropic-ai/sdk` の `messages.parse` に `zodOutputFormat`（`output_config.format`）を渡す。
 
   ```ts
   {
@@ -79,14 +82,27 @@
   - 日付・金額のパターン（`12月14日`・`12/14`・`10,000円`・`December 14` など）を含む文に根拠がない、ということがない
 - **①② の番号はサーバーで振る。** 返信案の中で初めて使われた順に ①②… とし、使われなかった引用は捨てる。番号は表示のためだけで、コピーする文（`segments[].text` をつないだもの）には入らない。
 - **モデルとリクエスト。**
-  - モデルは `claude-opus-5-5`。effort は `medium` を明示する（このモデルの既定と同じだが、変えたときに分かるように書く）。
-  - タイムアウトは 30 秒（SDK の `timeout: 30_000`、`maxRetries: 0`）。再試行はしない（30 秒を超えるため）。
+  - OpenAI のモデルは環境変数 `OPENAI_MODEL` で変えられ、未設定なら `gpt-6.2-sol`。依頼者の判断で sol を既定にした。モデル選びのガイドが「For most API workflows, start with GPT-6.2 Sol at medium reasoning effort」としているため（2026-12-05 に確認。[Model selection](https://developers.openai.com/api/docs/guides/model-selection)、[GPT-6.2 Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol) の Model ID は `gpt-6.2-sol`、Supported features に structured_outputs、Responses API に対応）。最初の実装では structured outputs のガイドの「For new projects, start with `gpt-6.2-astra`」に従って `gpt-6.2-astra` にしていたが、依頼者の判断で変えた。reasoning effort は指定せずモデルの既定を使う。`max_output_tokens` は Claude の `max_tokens` と同じ 16,000。毎回同じ指示（`system`）は `input` の最初の `developer` メッセージにする（GPT-6.2 以降は top-level の `instructions` を `input` の後ろに置くため。[Using GPT-6.2](https://developers.openai.com/api/docs/guides/latest-model)）。
+  - Claude のモデルは `claude-opus-5-5`。effort は `medium` を明示する（このモデルの既定と同じだが、変えたときに分かるように書く）。
+  - 記録の `model` には応答が返したモデル名（実際に使ったもの）を入れる。
+  - タイムアウトは 30 秒（SDK の `timeout: 30_000`、`maxRetries: 0`）。再試行はしない（30 秒を超えるため）。OpenAI・Claude とも同じ。
   - プロンプトには返信対象・指示・相手と案件の情報・資料（種類・名前・本文と `sourceId`）を入れ、次を指示する。
     - 返信対象と同じ言語で書く
     - 日付・金額・条件は資料にある場合だけ根拠を付けて書き、なければ「確認中」と書く
     - 社内向けの予定（社内検証など）は顧客に伝えない
     - 指示を優先する（例「日程は確認中と伝えて」では日付を確定させない）
-  - 拒否（`stop_reason: "refusal"`）は生成の失敗として扱う。server-side fallback を使うかは、SDK の対応を確かめて実装タスク 3 で決める。
+  - 拒否（`stop_reason: "refusal"`）は生成の失敗として扱う。server-side fallback は使わない（実装タスク 3 で決定）。SDK では beta の `client.beta.messages` でしか渡せず、別のモデルで作り直す分だけ 30 秒を超えやすいため。
+  - 失敗の `reason` は両方の AI でそろえる。
+
+    | 失敗 | OpenAI | Claude |
+    |---|---|---|
+    | `refusal` | `message` の content に `type: "refusal"`、または `incomplete_details.reason` が `content_filter` | `stop_reason: "refusal"` |
+    | `invalid_output` | `status` が `completed` でない（`max_output_tokens` での打ち切りなど）、`output_parsed` がない、JSON でない（`SyntaxError`）・スキーマに合わない（`ZodError`） | `stop_reason` が `end_turn` でない、`parsed_output` がない、`Failed to parse structured output` |
+    | `timeout` | `APIConnectionTimeoutError` | `APIConnectionTimeoutError` |
+    | `api_error` | ほかの `APIError`、API キーがないなどの `OpenAIError`、`AI_PROVIDER` の誤り | ほかの `APIError`、`AnthropicError` |
+
+    拒否と打ち切りの扱いは [Structured model outputs の「Handle edge cases」](https://developers.openai.com/api/docs/guides/structured-outputs) に従う。
+- **失敗の内訳は DB に記録しない**（#37 で決定）。`generation_failed` の内訳（`timeout`・`refusal`・`unsupported_fact` など）は、サーバーのログ（`console.warn`）に内訳だけを出す。返信対象などの本文はログに出さない。内訳を集計したくなったら、`reply_draft` とは別に失敗の記録を足す（スキーマの変更が要る）。
 - **送る資料の量の上限。** 1 回の生成で送る資料の本文は合計 100,000 文字まで。超えたら AI を呼ばず「参照する資料が多すぎます」と表示する。1 案件あたりの資料の件数・文字数の上限は #25 の登録で決める。
 
 選ばなかった案:
@@ -103,7 +119,7 @@
   - 「日程は確認中と伝えて」→ 日付のない応答
   - 「__fail__」→ 失敗
 - スタブの応答もサーバーの検証を通す。スタブは渡された資料の本文から引用を作るので、シードの文言が変わっても壊れにくい。
-- **実際の AI の出力は人が確かめる。** `apps/web/scripts/check-reply-draft.ts` を、`ANTHROPIC_API_KEY` を設定した手元で実行する。シードと同じ B社の例を固定入力にし、日本語の 2 例（指示 2 通り）と英語の 1 例を 3 回ずつ生成して、次を表示する。CI では実行しない（費用と、出力が毎回変わるため）。
+- **実際の AI の出力は人が確かめる。** `apps/web/scripts/check-reply-draft.ts` を、`AI_PROVIDER` で選んだ AI のキー（`OPENAI_API_KEY` か `ANTHROPIC_API_KEY`）を設定した手元で実行する。キーがなければ実行せず、その旨を表示する。シードと同じ B社の例を固定入力にし、日本語の 2 例（指示 2 通り）と英語の 1 例を 3 回ずつ生成して、次を表示する。CI では実行しない（費用と、出力が毎回変わるため）。
   - 「12月14日」と「初回トレーニング1回」が入り、「12月10日」が入らないか
   - 引用の検証が通るか
   - 返信対象と同じ言語か
@@ -211,12 +227,13 @@ Server Action `recordReplyCopy(input)`
 | `match.ts` | `findMatchedContact(text, contacts)`（純粋な関数、一致しなければ `null`）、`loadMatchCandidates(db, organizationId, text): Promise<MatchCandidates \| null>`（相手がいない・案件がなければ `null`） |
 | `clipboard.ts` | `shouldLoadClipboard({ clipboard, currentTarget, lastCopied }): boolean` |
 | `record.ts` | `saveReplyDraft(db, record): Promise<{ id }>`、`recordReplyCopy(db, organizationId, input): Promise<"recorded" \| "not_found">` |
-| `ai.ts` | `createReplyGenerator({ useStub })`、`ReplyGenerator` 型（`generate(input)` は失敗を例外でなく `{ ok: false, reason }` で返す）、モデル・effort・タイムアウトの定数 |
+| `ai.ts` | `createReplyGenerator({ useStub })`、`ReplyGenerator` 型（`generate(input)` は失敗を例外でなく `{ ok: false, reason }` で返す）、モデル・effort・タイムアウトの定数。#34 で追加: `generateCheckedReply(generator, input)`（生成と `validateModelOutput` を続けて呼び、どの失敗も `generation_failed` にする）、`createClaudeReplyGenerator(getClient)`（偽のクライアントで試すため）。#62 で追加: `resolveAiProvider(value)`、`createProviderReplyGenerator(env, clients)`（`AI_PROVIDER`・`OPENAI_MODEL` で選ぶ。偽のクライアントで試すため） |
+| `openai.ts` | #62 で追加: `createOpenAIReplyGenerator(getClient, model)`、`resolveOpenAIModel(value)`、既定のモデル・タイムアウト・`max_output_tokens` の定数 |
 | `prompt.ts` | `buildReplyPrompt(input): { system, user }`、`ReplyPromptInput` 型 |
 | `citations.ts` | `validateModelOutput(output, candidates)`（`{ ok: true, project }` か `{ ok: false, reason }`）、`numberCitations(output, sources)`、`toPlainText(segments)` |
 | `stub.ts` | `shouldUseAiStub({ vercelEnv, stubCookie })`、`createStubOutput(input)`（`__fail__` は `null`）、Cookie 名 `AI_STUB_COOKIE` |
-| `service.ts` | `createReplyDraft(deps, input)`（照合 → 生成 → 検証 → 記録の順に呼ぶ。照合した相手の案件でない `projectId` は `project_not_found` を返し、Action が `notFound()` を呼ぶ） |
-| `keyboard.ts` | `isGenerateShortcut(event, platform)`（`platform` は `"mac"`・`"other"`、`event` は `key`・`metaKey`・`ctrlKey`・`isComposing`） |
+| `service.ts` | `createReplyDraft(deps, input)`（照合 → 生成 → 検証 → 記録の順に呼ぶ。照合した相手の案件でない `projectId` は `project_not_found` を返し、Action が `notFound()` を呼ぶ）。#37 で追加: Server Action の中身 `runGenerateReplyDraft(deps, input)`・`runRecordReplyCopy(deps, input)`（認可の関数 `authorize` を最初に呼び、入力を検証して結果を返す。`notFound()` を呼ぶ場合は `{ ok: false, reason: "not_found" }`）。Vitest で認可の順序と理由を確かめるため |
+| `keyboard.ts` | `isGenerateShortcut(event, platform)`（`platform` は `"mac"`・`"other"`、`event` は `key`・`metaKey`・`ctrlKey`・`isComposing`）。#37 で追加: `detectKeyboardPlatform(navigator.platform)` |
 
 正確な型は基盤（#32）で作った各ファイルにある。中身を実装するときにシグネチャを変えるなら、この表を直し、PR 本文の「設計メモから変えた点」に書く。
 
@@ -426,7 +443,8 @@ model ReplyDraftCopy {
 | API キーを本番に設定する（Preview は今回設定しない） | 人が行う（下） | — |
 
 - **人が行うこと。**
-  - `ANTHROPIC_API_KEY` を Vercel の本番に設定する。Preview には今回は設定しない（Preview の E2E はスタブで足りる）。Terraform で管理するかは人が決める。
+  - `OPENAI_API_KEY` を Vercel の本番に設定する（`AI_PROVIDER` 未設定で OpenAI を使う）。Claude を使うなら `AI_PROVIDER=anthropic` と `ANTHROPIC_API_KEY` を設定する。モデルを変えるなら `OPENAI_MODEL`。Preview にはキーを今回は設定しない（Preview の E2E はスタブで足りる）。Terraform で管理するかは人が決める。
+  - #62 のマージ前と公開前に、OpenAI で `check-reply-draft.ts` を実行し、`gpt-6.2-sol` が 30 秒に収まるかを確かめる。
   - 実装タスク 3 のマージ前と公開前に `check-reply-draft.ts` を実行する。
   - macOS でデスクトップアプリを確かめる。
 - **機能フラグ** は使わない。返信画面はデスクトップアプリからしか案内しないので、アプリを配るまで利用者には届かない。
@@ -442,6 +460,7 @@ model ReplyDraftCopy {
 | 4 | #35 | ログイン画面: `/login`、ログアウト、`next` の検証、未ログインの案内 | `apps/web/src/app/login/**`, `apps/web/src/features/login/**`, `tests/e2e/login.spec.ts` | 1 |
 | 5 | #36 | デスクトップアプリ: Electron のシェル、ショートカット、preload、トレイ、ビルド | `apps/desktop/**`, ルートの `package.json`（scripts）, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `vitest.config.ts`, `.github/workflows/ci.yml`（Electron のバイナリ取得を止める環境変数だけ） | 1 |
 | 6 | #37 | 返信画面と Server Action と E2E: `/reply`、`generateReplyDraft`・`recordReplyCopy`、`service.ts`・`keyboard.ts`、B社の例の E2E | `apps/web/src/app/reply/**`, `apps/web/src/features/reply-draft/{service,keyboard}.ts` と各 `*.test.ts`, `tests/e2e/reply-draft.spec.ts` | 1・2・3 |
+| 7 | #62 | AI の切り替え: `AI_PROVIDER` で OpenAI（既定）と Claude を選ぶ、OpenAI の呼び出し、確認用スクリプト、`.env.example` | `apps/web/src/features/reply-draft/{ai,openai}.ts` と各 `*.test.ts`, `apps/web/scripts/check-reply-draft.ts`, `apps/web/package.json` と `pnpm-lock.yaml`（`openai` の追加だけ）, `.env.example` | 3 |
 
 - 2〜5 は 1 のマージ後に並列に渡す。6 は 2・3 のマージ後。
 - 6 の E2E は API でログインする（既存の `auth.spec.ts` と同じ）ので、4 を待たない。未ログインの確認は「`/login` に移る」ことだけを見る。
@@ -480,3 +499,4 @@ ORDER BY 1;
 6. **根拠のない日付・金額。** サーバーで拒否し、生成の失敗として扱う。
 7. **1 回の生成で送る資料の上限。** 本文の合計 100,000 文字。超えたら生成しない。
 8. **モデルと 30 秒。** `claude-opus-5-5`・effort `medium` で始め、30 秒に収まるかはスクリプトの秒数で確かめる。収まらないときは effort を下げるか、モデルを変えるかを人が決める。
+9. **既定の AI（#62、仮決め）。** 依頼者の指示で、`AI_PROVIDER` で OpenAI と Claude を切り替え、既定を OpenAI（`gpt-6.2-sol`）にする。モデルは依頼者の判断で sol を既定にした（[Model selection](https://developers.openai.com/api/docs/guides/model-selection) の「For most API workflows, start with GPT-6.2 Sol」）。30 秒に収まらない・品質が足りないときは `OPENAI_MODEL` で変える（例: `gpt-6.2-astra`）。人のレビューで変わったら #62 と合わせて直す。

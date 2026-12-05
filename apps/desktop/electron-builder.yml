@@ -1,0 +1,24 @@
+# macOS 用の署名なしビルド（docs/designdoc/reply-draft.md「デスクトップアプリ」）。
+# 署名・公証・自動更新は対象外。Apple Silicon では署名がないと起動できないため、ad-hoc 署名（identity: "-"）だけ付ける。
+appId: app.bellup.desktop
+productName: bellup
+directories:
+  output: release
+files:
+  - dist/**
+  - assets/**
+  - package.json
+mac:
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+    - target: zip
+      arch: [arm64, x64]
+  category: public.app-category.productivity
+  identity: "-"
+  hardenedRuntime: false
+  notarize: false
+  extendInfo:
+    # メニューバーに常駐し、Dock に出さない
+    LSUIElement: true
+publish: null
