@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { generateCheckedDraft, type ReplyGenerator } from "./ai";
+import { markAttachmentSources, toAttachmentSources } from "./attachments/sources";
 import type { AttachmentInput } from "./attachments/types";
 import { numberCitations, toPlainText } from "./citations";
 import { loadOrganizationProject, loadProjectChoices, loadReplyContext } from "./match";
 import { buildProvisionalSources, numberProvisionalCitations } from "./provisional";
-import { recordReplyCopy, saveReplyDraft } from "./record";
+import { type ReplyDraftRecord, recordReplyCopy, saveReplyDraft } from "./record";
 import {
   generateReplyDraftInputSchema,
   type ModelOutput,
@@ -17,6 +18,7 @@ import type {
   Db,
   GenerateReplyDraftFieldErrors,
   GenerateReplyDraftResult,
+  NumberedSource,
   RecordReplyCopyFieldErrors,
   RecordReplyCopyResult,
   ReplyContext,
@@ -118,6 +120,24 @@ async function planProjects(db: Db, input: CreateReplyDraftInput, context: Reply
   };
 }
 
+/** この返信で追加した資料の記録。`cited` は返信案で引用されたか */
+function toAttachmentRecords(
+  attachments: readonly AttachmentInput[],
+  numberedSources: readonly NumberedSource[],
+): NonNullable<ReplyDraftRecord["attachments"]> {
+  return attachments.map((attachment, index) => ({
+    position: index + 1,
+    method: attachment.method,
+    kind: attachment.kind,
+    name: attachment.name,
+    body: attachment.body,
+    fileFormat: attachment.fileFormat ?? null,
+    fileSize: attachment.fileSize ?? null,
+    pageOffsets: attachment.pageOffsets,
+    cited: numberedSources.some((source) => source.attachment?.position === index + 1),
+  }));
+}
+
 /** 相手が未登録のとき、AI が推測した相手。読み取れない値は null（「不明」） */
 function inferredParty(output: ModelOutput) {
   return {
@@ -146,6 +166,8 @@ export async function createReplyDraft(
 
   // 案件を選び直したとき（projectId があるとき）は仮の案件を許さない
   const allowProvisional = input.projectId === undefined;
+  // 追加した資料は入力で受け取ったものだけを使い、DB からは読まない（docs/designdoc/reply-attachments.md の「AI」）
+  const attachments = input.attachments ?? [];
   const checked = await generateCheckedDraft(deps.generator, {
     targetText: input.targetText,
     instruction: input.instruction,
@@ -154,6 +176,7 @@ export async function createReplyDraft(
     contact: party ? { name: party.contact.name, title: party.contact.title } : null,
     projects: plan.projects,
     allowProvisional,
+    attachments: toAttachmentSources(attachments),
   });
   if (!checked.ok) {
     // 失敗の内訳は DB に記録せず、サーバーのログにだけ出す（返信対象などの本文は出さない）
@@ -203,6 +226,8 @@ export async function createReplyDraft(
       knownItems: numbered.known,
       pendingItems,
       sources: numbered.sources,
+      // 仮の案件では追加した資料を引用できない（引用は返信対象と指示だけ）ので、すべて cited: false
+      attachments: toAttachmentRecords(attachments, []),
       model: checked.model,
     });
 
@@ -226,6 +251,7 @@ export async function createReplyDraft(
 
   const { project } = checked;
   const numbered = numberCitations(checked.output, project.sources);
+  const numberedSources = markAttachmentSources(numbered.sources, attachments);
   const plainText = toPlainText(numbered.segments);
   // 相手が未登録で既存の案件を選んだときは、選んだ案件のクライアント（登録済み）
   const clientName = party?.client.name ?? plan.selectedClient?.name ?? null;
@@ -245,7 +271,10 @@ export async function createReplyDraft(
     generatedText: plainText,
     knownItems: null,
     pendingItems: null,
-    sources: numbered.sources,
+    sources: numberedSources.map(({ attachment, ...source }) =>
+      attachment ? { ...source, sourceId: null, attachment } : source,
+    ),
+    attachments: toAttachmentRecords(attachments, numberedSources),
     model: checked.model,
   });
 
@@ -260,7 +289,14 @@ export async function createReplyDraft(
       projectCandidates: plan.projectCandidates,
       provisional: null,
       projectChoices: [],
-      sources: numbered.sources.map(({ ref, origin, kind, name, quote }) => ({ ref, origin, kind, name, quote })),
+      sources: numberedSources.map(({ ref, origin, kind, name, quote, attachment }) => ({
+        ref,
+        origin,
+        kind,
+        name,
+        quote,
+        ...(attachment && { attachment: { page: attachment.page } }),
+      })),
       segments: numbered.segments,
       plainText,
     },
@@ -309,6 +345,7 @@ export async function runGenerateReplyDraft(
       instruction: parsed.data.instruction,
       projectId: parsed.data.projectId,
       projectScope: parsed.data.projectScope,
+      attachments: parsed.data.attachments,
     },
   );
   if (outcome.ok) return outcome;

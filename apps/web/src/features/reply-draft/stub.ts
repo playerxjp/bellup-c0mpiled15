@@ -179,7 +179,8 @@ function createProvisionalStubOutput(input: ReplyPromptInput, instruction: strin
  * - 「__provisional_commit__」（同上）→ 根拠のない確定の言い方を含む仮の案件の応答（検証で拒否される）
  * - 「確認中」を含む（例「日程は確認中と伝えて」）→ 日付のない応答
  * - それ以外（例「開始日と研修の条件を短く伝えて」）→ B社の例（12月14日と初回トレーニング1回、根拠 ①②）。
- *   資料に提供日・研修の条件がなければ、その文を省く
+ *   資料に提供日・研修の条件がなければ、その文を省く。追加した資料（`attachments`）を先に、案件の資料を後に探す
+ *   （docs/designdoc/reply-attachments.md の「テストで AI の応答を差し替える」）
  * 相手が未登録（`contact` が null）なら、返信対象に名前があるときだけ宛名を書く
  */
 export function createStubOutput(input: ReplyPromptInput): ModelOutput | null {
@@ -213,14 +214,16 @@ export function createStubOutput(input: ReplyPromptInput): ModelOutput | null {
   const citations: ModelOutput["citations"] = [];
   const segments: ModelOutput["segments"] = [greeting];
 
-  const delivery = findQuote(project.sources, DELIVERY_DATE_PATTERN);
+  // 追加した資料を先に探す。なければ今のまま案件の資料だけ
+  const sources = [...(input.attachments ?? []), ...project.sources];
+  const delivery = findQuote(sources, DELIVERY_DATE_PATTERN);
   if (delivery) {
     const [quote, month, day] = delivery.match;
     citations.push({ id: "c1", sourceId: delivery.source.id, quote });
     segments.push({ text: `提供開始日は${Number(month)}月${Number(day)}日を予定しております。`, citationIds: ["c1"] });
   }
 
-  const training = findQuote(project.sources, TRAINING_PATTERN);
+  const training = findQuote(sources, TRAINING_PATTERN);
   if (training) {
     const [quote, count] = training.match;
     citations.push({ id: "c2", sourceId: training.source.id, quote: quote.trim() });
