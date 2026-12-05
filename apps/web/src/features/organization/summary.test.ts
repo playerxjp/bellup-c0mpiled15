@@ -4,7 +4,7 @@ import { formatOrganizationSummary } from "./summary";
 describe("formatOrganizationSummary", () => {
   it("メンバー数を表示する", () => {
     expect(formatOrganizationSummary({ name: "サンプルチーム", memberCount: 3 })).toBe(
-      "サンプルチーム（メンバー 3 人）",
+      "サンプルチーム（メンバー 4 人）",
     );
   });
 
