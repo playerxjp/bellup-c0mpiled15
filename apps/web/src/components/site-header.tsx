@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 // 画面の上部に置く共通のヘッダー（docs/designdoc/ui-foundation.md の「画面の構成」）。
 // ログイン中の利用者は `email` を渡したときだけ表示する。ログイン画面は本文にメールアドレスと「ログアウト」を出すので渡さない。
 // セッションの取得とログアウトの処理は呼び出す側（各ページ・レイアウト）が持ち、ここは見た目だけを受け持つ。
+// 見た目は Liquid Glass の半透明のバー（#95）。スクロールで固定はしない（固定すると本文の上に重なり、操作の位置が変わるため）。
 export function SiteHeader({
   email,
   actions,
@@ -20,7 +21,7 @@ export function SiteHeader({
   children?: ReactNode;
 }) {
   return (
-    <header className="border-b bg-background">
+    <header className="glass border-b border-glass-border bg-card shadow-glass">
       <div className="mx-auto flex min-h-14 w-full max-w-5xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2">
         {nav ?? <AppName />}
         {email && (
