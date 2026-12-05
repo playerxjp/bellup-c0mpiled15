@@ -8,3 +8,10 @@ test("サンプルデータのチームが表示される", { tag: "@seed" }, as
   await expect(page.getByRole("heading", { name: "bellup" })).toBeVisible();
   await expect(page.getByText("サンプルチーム（メンバー 1 人）")).toBeVisible();
 });
+
+test("存在しないページは 404 の画面を表示する", async ({ page }) => {
+  const response = await page.goto("/no-such-page");
+  expect(response?.status()).toBe(404);
+  await expect(page.getByRole("heading", { name: "ページが見つかりません" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "トップへ戻る" })).toHaveAttribute("href", "/");
+});

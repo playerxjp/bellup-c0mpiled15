@@ -29,6 +29,22 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: printf '%s' "$PR_TITLE" | mise exec -- pnpm exec commitlint
 
+  # PR 本文が挙げる設計メモを、アプリを変える PR で更新しているか確かめる（AGENTS.md「Issue と設計メモ」）
+  designdoc:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: check design doc is updated
+        # 本文はシェルへ直接展開せず、環境変数で受け取る
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash .github/scripts/check-designdoc-updated.sh
+
   verify:
     runs-on: ubuntu-latest
     services:
