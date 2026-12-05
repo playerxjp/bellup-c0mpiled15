@@ -3,7 +3,9 @@
 # .claude/settings.json の SessionStart フックから、セッションの開始・再開のたびに呼ばれる。
 # ローカルの Claude Code では何もしない（ローカルは scripts/bootstrap.sh を使う）。
 #
-# クラウド環境のネットワークは Limited（パッケージマネージャーを許可）に、Allowed domains へ mise.run を足して使う。
+# クラウド環境の既定のネットワーク（Limited、パッケージマネージャーを許可）で動くよう、既定で許可された接続先だけを使う。
+#   mise は mise.run ではなく npm（registry.npmjs.org）から入れる。mise.run は既定で許可されていない（403）
+#   ツールはアプリの開発に使う node・pnpm・lefthook だけを入れる。terraform は手元から apply しないため入れない
 # ローカルの Compose は使えないため、DB は環境変数で渡す検証用 DB を使う。
 #   DATABASE_URL / DATABASE_URL_UNPOOLED  クラウド側で使える開発・テスト用の PostgreSQL（本番・staging の値は渡さない）
 #   SEED_USER_EMAIL / SEED_USER_PASSWORD  テストユーザー
@@ -18,16 +20,18 @@ fi
 
 cd "$(dirname "$0")/.."
 log="${TMPDIR:-/tmp}/claude-cloud-setup.log"
+# npm から入れる mise の版。更新するときは公開から 1 日以上たった版を選ぶ（pnpm-workspace.yaml の minimumReleaseAge と同じ考え方）
+MISE_NPM_VERSION="2026.12.3"
 export PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:$PATH"
 
 {
   if ! command -v mise >/dev/null 2>&1; then
-    curl -fsSL https://mise.run | sh
+    npm install --global --prefix "$HOME/.local" "@jdxcode/mise@${MISE_NPM_VERSION}"
   fi
 
   # 2 回目以降（再開時）は、入っているものを確かめるだけですぐ終わる
   mise trust --quiet
-  mise install
+  mise install node pnpm lefthook
   mise exec -- pnpm install --frozen-lockfile
   mise exec -- lefthook install
 
