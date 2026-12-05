@@ -12,12 +12,14 @@
     "setup:dev": "bash scripts/setup-dev.sh",
     "db:migrate": "pnpm --filter web exec prisma migrate dev",
     "db:generate": "pnpm --filter web exec prisma generate",
-    "typecheck": "pnpm --filter web exec tsc --noEmit",
+    "typecheck": "pnpm --filter web exec tsc --noEmit && pnpm --filter desktop exec tsc --noEmit",
     "test": "vitest run",
-    "build": "pnpm --filter web build",
+    "build": "pnpm --filter web build && pnpm --filter desktop build",
     "verify": "pnpm db:generate && biome ci . && pnpm typecheck && pnpm test && pnpm build",
     "e2e": "playwright test",
-    "auth:generate": "pnpm --filter web exec pnpm dlx @better-auth/cli@1 generate --config src/server/auth/index.ts --yes"
+    "auth:generate": "pnpm --filter web exec pnpm dlx @better-auth/cli@1 generate --config src/server/auth/index.ts --yes",
+    "desktop:dev": "pnpm --filter desktop dev",
+    "desktop:dist:mac": "pnpm --filter desktop dist:mac"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

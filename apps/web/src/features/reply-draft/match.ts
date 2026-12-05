@@ -1,7 +1,4 @@
-// biome-ignore-all lint/correctness/noUnusedFunctionParameters: シグネチャだけを決めた段階。実装するときにこの行を消す
 import type { Db, MatchCandidates } from "./types";
-
-// 実装は #33。
 
 export type MatchableContact = {
   id: string;
@@ -9,6 +6,36 @@ export type MatchableContact = {
   /** 小文字にそろえて保存されている */
   email: string | null;
 };
+
+/** 返信対象からメールアドレスを取り出す。前後の記号（`<>`・句読点など）は含めない */
+const EMAIL_PATTERN = /[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
+
+const WHITESPACE = /\s+/gu;
+
+function removeWhitespace(value: string): string {
+  return value.replace(WHITESPACE, "");
+}
+
+/** 返信対象に含まれるメールアドレス（小文字）が最初に現れる位置 */
+function emailPositions(text: string): Map<string, number> {
+  const positions = new Map<string, number>();
+  for (const match of text.matchAll(EMAIL_PATTERN)) {
+    const email = match[0].toLowerCase();
+    if (!positions.has(email)) positions.set(email, match.index);
+  }
+  return positions;
+}
+
+/** 位置が最も小さい相手。同じ位置なら一致した長さが長い方、それも同じなら `contacts` で先の方 */
+function pickFirst<T>(hits: { contact: T; index: number; length: number }[]): T | null {
+  let best: { contact: T; index: number; length: number } | null = null;
+  for (const hit of hits) {
+    if (!best || hit.index < best.index || (hit.index === best.index && hit.length > best.length)) {
+      best = hit;
+    }
+  }
+  return best?.contact ?? null;
+}
 
 /**
  * 返信対象に含まれる相手を決まった規則で選ぶ（純粋な関数）。
@@ -18,7 +45,26 @@ export type MatchableContact = {
  * 一致しなければ null。
  */
 export function findMatchedContact<T extends MatchableContact>(text: string, contacts: readonly T[]): T | null {
-  throw new Error("not implemented");
+  const emails = emailPositions(text);
+  const byEmail = pickFirst(
+    contacts.flatMap((contact) => {
+      if (!contact.email) return [];
+      const email = contact.email.toLowerCase();
+      const index = emails.get(email);
+      return index === undefined ? [] : [{ contact, index, length: email.length }];
+    }),
+  );
+  if (byEmail) return byEmail;
+
+  const compactText = removeWhitespace(text);
+  return pickFirst(
+    contacts.flatMap((contact) => {
+      const name = removeWhitespace(contact.name);
+      if (name === "") return [];
+      const index = compactText.indexOf(name);
+      return index === -1 ? [] : [{ contact, index, length: name.length }];
+    }),
+  );
 }
 
 /**
@@ -30,5 +76,41 @@ export async function loadMatchCandidates(
   organizationId: string,
   text: string,
 ): Promise<MatchCandidates | null> {
-  throw new Error("not implemented");
+  const contacts = await db.contact.findMany({
+    where: { organizationId },
+    select: {
+      id: true,
+      name: true,
+      title: true,
+      email: true,
+      client: { select: { id: true, name: true } },
+    },
+    // 同姓同名で区別できないときに結果が毎回変わらないよう、古い順に並べる
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  });
+
+  const contact = findMatchedContact(text, contacts);
+  if (!contact) return null;
+
+  const projects = await db.project.findMany({
+    where: { organizationId, contacts: { some: { contactId: contact.id } } },
+    select: {
+      id: true,
+      name: true,
+      summary: true,
+      sources: {
+        where: { organizationId },
+        select: { id: true, kind: true, name: true, body: true },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      },
+    },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  });
+  if (projects.length === 0) return null;
+
+  return {
+    client: { id: contact.client.id, name: contact.client.name },
+    contact: { id: contact.id, name: contact.name, title: contact.title },
+    projects,
+  };
 }
