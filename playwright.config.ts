@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
 const bypassSecret = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
+const captureEvidence = process.env.E2E_CAPTURE_EVIDENCE === "1";
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -11,7 +12,9 @@ export default defineConfig({
     baseURL: process.env.E2E_BASE_URL ?? "http://localhost:3000",
     // トレースはリクエストヘッダーを記録するため、bypass シークレットを使うときは残さない（bootstrap 3.5）
     trace: bypassSecret ? "off" : "retain-on-failure",
-    screenshot: "only-on-failure",
+    // preview-checks では、画面を使うテストのスクリーンショットと動画を毎回残し、PR から見られるようにする（テストデータの画面だけ）
+    screenshot: captureEvidence ? "on" : "only-on-failure",
+    video: captureEvidence ? "on" : "off",
     // Vercel Preview の保護を通過し、以後は Cookie で通過する（bootstrap 3.5）
     extraHTTPHeaders: bypassSecret
       ? {
