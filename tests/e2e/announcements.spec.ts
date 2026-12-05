@@ -73,10 +73,19 @@ function submitForm(
   });
 }
 
+/**
+ * 画面から投稿し、結果が画面に反映されるまで待つ。
+ * 前回と同じ理由が表示されたままのことがあるため、表示ではなく応答とボタンの状態で終わりを確かめる。
+ */
 async function postFromForm(page: Page, text: string) {
   const form = page.getByRole("form", { name: formName });
+  const button = form.getByRole("button", { name: "投稿する" });
   await form.getByRole("textbox", { name: "新しいお知らせ" }).fill(text);
-  await form.getByRole("button", { name: "投稿する" }).click();
+  await Promise.all([
+    page.waitForResponse((response) => response.request().method() === "POST" && response.url().includes("/teams/")),
+    button.click(),
+  ]);
+  await expect(button).toBeEnabled();
 }
 
 function listItems(page: Page) {
