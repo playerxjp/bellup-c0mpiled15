@@ -29,11 +29,12 @@ resource "neon_project" "verification" {
 }
 
 # 常設の staging DB。リリースジョブが migrate deploy する（bootstrap 7）
+# 保護ブランチ（protected = true）は Free プランでは使えない（BRANCHES_PROTECTED_LIMIT_EXCEEDED）。
+# 有料プランに上げたら保護して、誤った削除やリセットを防ぐ。
 resource "neon_branch" "staging" {
   project_id = neon_project.verification.id
   parent_id  = neon_project.verification.branch.id
   name       = "staging"
-  protected  = true
 }
 
 resource "neon_endpoint" "staging" {
