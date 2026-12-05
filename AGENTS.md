@@ -6,7 +6,7 @@
 
 非対話環境では `mise exec --` を前に付けて実行する。
 
-- セットアップ: `bash scripts/bootstrap.sh`（Claude Code on the web では `bash scripts/claude-cloud-setup.sh`）
+- セットアップ: `bash scripts/bootstrap.sh`（Claude Code on the web では `.claude/settings.json` の SessionStart フックが `scripts/claude-cloud-setup.sh` を自動で実行する）
 - 検証: `pnpm verify`（PR を出す前に必ず通す）
 - 単体テスト: `pnpm test`
 - E2E: `E2E_BASE_URL=http://localhost:3000 pnpm e2e`
