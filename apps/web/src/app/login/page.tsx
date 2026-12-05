@@ -1,12 +1,16 @@
 import { headers } from "next/headers";
 import { SiteHeader } from "@/components/site-header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { loginMessages } from "@/features/login/messages";
 import { resolveNextPath } from "@/features/login/next-path";
+import { getMessages } from "@/i18n/server";
 import { auth } from "@/server/auth";
 import { LoginForm } from "./login-form";
 import { LogoutButton } from "./logout-button";
 
-export const metadata = { title: "ログイン | bellup" };
+export async function generateMetadata() {
+  return { title: (await getMessages(loginMessages)).metadataTitle };
+}
 
 export default async function LoginPage({
   searchParams,
@@ -15,6 +19,7 @@ export default async function LoginPage({
 }) {
   const next = resolveNextPath((await searchParams).next);
   const session = await auth.api.getSession({ headers: await headers() });
+  const t = await getMessages(loginMessages);
 
   // ログイン中のメールアドレスと「ログアウト」は本文に出すので、ヘッダーには渡さない
   return (
@@ -25,12 +30,12 @@ export default async function LoginPage({
           <Card>
             <CardHeader>
               <CardTitle>
-                <h1 className="text-xl">ログイン中</h1>
+                <h1 className="text-xl">{t.signedInTitle}</h1>
               </CardTitle>
             </CardHeader>
             <CardContent className="grid gap-4">
               <p className="text-sm break-all">
-                ログイン中のメールアドレス: <strong>{session.user.email}</strong>
+                {t.signedInAs} <strong>{session.user.email}</strong>
               </p>
               <div className="flex flex-wrap items-center gap-3">
                 <LogoutButton />
@@ -41,10 +46,10 @@ export default async function LoginPage({
           <Card>
             <CardHeader>
               <CardTitle>
-                <h1 className="text-xl">ログイン</h1>
+                <h1 className="text-xl">{t.title}</h1>
               </CardTitle>
               <CardDescription>
-                <p>bellup を使うには、メールアドレスとパスワードでログインしてください。</p>
+                <p>{t.description}</p>
               </CardDescription>
             </CardHeader>
             <CardContent>

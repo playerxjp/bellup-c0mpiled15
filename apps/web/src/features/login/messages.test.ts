@@ -1,20 +1,29 @@
 import { describe, expect, it } from "vitest";
-import { signInErrorMessage } from "./messages";
+import { loginMessages, signInErrorKey } from "./messages";
 
-describe("signInErrorMessage", () => {
+describe("signInErrorKey（ステータスから理由のキー）", () => {
   it("429 は試行が多すぎる", () => {
-    expect(signInErrorMessage(429)).toBe("試行が多すぎます。1 分ほど待ってからお試しください");
+    expect(signInErrorKey(429)).toBe("tooManyAttempts");
+    expect(loginMessages.ja.errors[signInErrorKey(429)]).toBe("試行が多すぎます。1 分ほど待ってからお試しください");
+    expect(loginMessages.en.errors[signInErrorKey(429)]).toBe(
+      "Too many attempts. Please wait about a minute and try again",
+    );
   });
 
   it("401（誤ったパスワード）はメールアドレスかパスワードが違う", () => {
-    expect(signInErrorMessage(401)).toBe("メールアドレスかパスワードが違います");
+    expect(signInErrorKey(401)).toBe("invalidCredentials");
+    expect(loginMessages.ja.errors[signInErrorKey(401)]).toBe("メールアドレスかパスワードが違います");
+    expect(loginMessages.en.errors[signInErrorKey(401)]).toBe("Incorrect email or password");
   });
 
   it("400（メールアドレスの形が違う）もメールアドレスかパスワードが違う", () => {
-    expect(signInErrorMessage(400)).toBe("メールアドレスかパスワードが違います");
+    expect(signInErrorKey(400)).toBe("invalidCredentials");
   });
 
   it.each([500, 503, undefined])("ほかの失敗（%s）は時間をおいて試すよう案内する", (status) => {
-    expect(signInErrorMessage(status)).toBe("ログインできませんでした。時間をおいてもう一度お試しください");
+    expect(signInErrorKey(status)).toBe("unknown");
+    expect(loginMessages.ja.errors[signInErrorKey(status)]).toBe(
+      "ログインできませんでした。時間をおいてもう一度お試しください",
+    );
   });
 });

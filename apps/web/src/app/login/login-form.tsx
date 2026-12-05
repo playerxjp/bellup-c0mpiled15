@@ -6,12 +6,15 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { signInErrorMessage } from "@/features/login/messages";
+import { loginMessages, type SignInErrorKey, signInErrorKey } from "@/features/login/messages";
+import { useMessages } from "@/i18n/client";
 import { authClient } from "./auth-client";
 
 export function LoginForm({ next }: { next: string }) {
   const router = useRouter();
-  const [error, setError] = useState<string | null>(null);
+  const t = useMessages(loginMessages);
+  // 理由はキーで持ち、表示のときに辞書を引く（docs/designdoc/demo-english.md の「サーバーから返す理由」）
+  const [error, setError] = useState<SignInErrorKey | null>(null);
   const [pending, setPending] = useState(false);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -24,7 +27,7 @@ export function LoginForm({ next }: { next: string }) {
       password: String(form.get("password") ?? ""),
     });
     if (signInError) {
-      setError(signInErrorMessage(signInError.status));
+      setError(signInErrorKey(signInError.status));
       setPending(false);
       return;
     }
@@ -36,20 +39,20 @@ export function LoginForm({ next }: { next: string }) {
   return (
     <form onSubmit={onSubmit} className="grid gap-4">
       <div className="grid gap-2">
-        <Label htmlFor="login-email">メールアドレス</Label>
+        <Label htmlFor="login-email">{t.email}</Label>
         <Input id="login-email" name="email" type="email" autoComplete="username" required />
       </div>
       <div className="grid gap-2">
-        <Label htmlFor="login-password">パスワード</Label>
+        <Label htmlFor="login-password">{t.password}</Label>
         <Input id="login-password" name="password" type="password" autoComplete="current-password" required />
       </div>
       {error && (
         <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
+          <AlertDescription>{t.errors[error]}</AlertDescription>
         </Alert>
       )}
       <Button type="submit" disabled={pending} className="w-full">
-        ログイン
+        {t.submit}
       </Button>
     </form>
   );

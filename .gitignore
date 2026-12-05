@@ -25,3 +25,6 @@ playwright/.auth/
 infra/.terraform/
 *.tfstate
 *.tfstate.*
+
+# pdf.js の CMap（apps/web/package.json の pdfjs:copy が pdfjs-dist から写す。#97）
+apps/web/public/pdfjs-dist/
