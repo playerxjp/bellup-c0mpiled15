@@ -1,7 +1,7 @@
 # GitHub Actions の環境ごとの変数と秘密情報（bootstrap 3.4）。
 # リポジトリ全体ではなく環境ごとに登録し、production には承認者を付ける。Dependabot の PR には渡さない。
 # ここで渡す値は HCP Terraform の state にも残るため、state の閲覧権限を絞る。
-# デプロイ用のトークンと本番の値は、使うジョブを追加するとき（bootstrap 6・7）に足す。
+# デプロイ用のトークンと本番の値は、使うジョブを追加するとき（bootstrap 7）に足す。
 
 resource "github_repository_environment" "preview" {
   repository  = github_repository.this.name
@@ -91,4 +91,12 @@ resource "github_actions_environment_secret" "preview_seed_password" {
   environment = github_repository_environment.preview.environment
   secret_name = "SEED_USER_PASSWORD"
   value       = var.seed_user_password
+}
+
+# preview-checks が PR 専用 DB の接続先を取得する（bootstrap 6.1）。検証用プロジェクトだけに権限を絞ったキーを渡す
+resource "github_actions_environment_secret" "preview_neon_api_key" {
+  repository  = github_repository.this.name
+  environment = github_repository_environment.preview.environment
+  secret_name = "NEON_API_KEY"
+  value       = var.neon_api_key_verification
 }

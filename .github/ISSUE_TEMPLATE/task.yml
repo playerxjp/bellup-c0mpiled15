@@ -1,0 +1,15 @@
+name: タスク
+description: 開発・運用の作業を記録する
+labels: ["task"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: やること
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: 完了条件
+      placeholder: "- [ ] ..."

@@ -32,6 +32,11 @@ resource "vercel_project" "verification" {
   # fork からの PR では秘密情報を含むビルドを自動で走らせない
   git_fork_protection = true
 
+  # GitHub の Deployments を作り、デプロイ固有の URL を渡す。preview-checks がコミットに対応する Preview を探すのに使う（bootstrap 6.1）
+  git_provider_options = {
+    create_deployments = true
+  }
+
   resource_config = {
     function_default_regions = local.vercel_regions
   }

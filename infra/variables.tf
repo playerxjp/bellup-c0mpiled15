@@ -70,6 +70,12 @@ variable "verification_protection" {
 
 # --- GitHub Actions の環境（bootstrap 3.4） ---
 
+variable "neon_api_key_verification" {
+  description = "検証用 Neon プロジェクトだけを操作できる API キー（Project-scoped）。preview-checks が PR 専用 DB の接続先を取得し、マイグレーションする（bootstrap 6.1）"
+  type        = string
+  sensitive   = true
+}
+
 variable "production_reviewer_ids" {
   description = "production 環境の承認者（GitHub のユーザー ID）"
   type        = list(number)

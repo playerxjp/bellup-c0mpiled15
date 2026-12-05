@@ -21,6 +21,14 @@
 - `verify`: `pnpm verify` のあと、空の DB に `prisma migrate deploy` を適用し、`prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code` でマイグレーションの作り忘れを検出する
 - CI の環境変数: `DATABASE_URL`・`DATABASE_URL_UNPOOLED`（サービスコンテナの PostgreSQL）、`BETTER_AUTH_SECRET`（CI 専用のダミー値）、`BETTER_AUTH_URL`
 
+`.github/workflows/preview-checks.yml` が PR の Preview を検証する（fork と Dependabot の PR は対象外）。
+
+1. PR の最新コミットの Vercel Preview が成功するのを待つ（別のコミットのデプロイは使わない）
+2. Vercel–Neon 連携が作った PR 専用 DB（Neon の `preview/<ブランチ名>`）に `prisma migrate deploy` と `prisma db seed` を実行する
+3. その Preview に `pnpm e2e` を実行する。bypass シークレットで保護を通過し、seed したテストユーザーでログインする
+
+bypass シークレット、テストユーザーのパスワード、DB の接続先は、PR のコメントやログに出さない。Preview の URL は Vercel 自身も PR に表示し、Vercel Authentication で保護されているため、ログに出てよい。
+
 ## 構成
 
 - `apps/web/src/app/` 画面と API の入口
@@ -44,3 +52,9 @@
 - `prisma migrate reset` や `prisma migrate dev` など破壊的・開発用の DB コマンドは、ローカルの開発用 DB 以外に実行しない。
 - staging・production の接続情報や秘密を扱わない。
 - マージと公開の判断は人が行う。
+
+## issue 管理
+
+- 作業は GitHub の issue で管理し、GitHub Project のボードで進み具合を追う。issue はテンプレート（バグ報告・機能要望・タスク）から作る。
+- 新しい issue と PR は `.github/workflows/add-to-project.yml` が Project に自動で追加する。リポジトリ変数 `PROJECT_URL` とシークレット `ADD_TO_PROJECT_PAT` が未設定なら何もしない。
+- PR 本文に `Closes #<番号>` を書いて issue と結び付ける。

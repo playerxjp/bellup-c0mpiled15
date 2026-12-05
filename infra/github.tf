@@ -93,3 +93,32 @@ resource "github_repository_ruleset" "main" {
     }
   }
 }
+
+# issue のラベル。issue テンプレート（.github/ISSUE_TEMPLATE/）が付けるものと揃える
+locals {
+  issue_labels = {
+    bug         = { color = "d73a4a", description = "期待どおりに動かない" }
+    enhancement = { color = "a2eeef", description = "新機能・改善" }
+    task        = { color = "c5def5", description = "開発・運用の作業" }
+  }
+}
+
+# bug と enhancement は GitHub がリポジトリ作成時に作る既定のラベル。既存のものを取り込んで管理する
+import {
+  to = github_issue_label.this["bug"]
+  id = "${var.repository_name}:bug"
+}
+
+import {
+  to = github_issue_label.this["enhancement"]
+  id = "${var.repository_name}:enhancement"
+}
+
+resource "github_issue_label" "this" {
+  for_each = local.issue_labels
+
+  repository  = github_repository.this.name
+  name        = each.key
+  color       = each.value.color
+  description = each.value.description
+}
