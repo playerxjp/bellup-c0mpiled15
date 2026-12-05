@@ -4,7 +4,7 @@
 export function FieldError({ id, message }: { id?: string; message?: string | null }) {
   if (!message) return null;
   return (
-    <p id={id} role="alert" style={{ color: "#b00020", margin: "0.25rem 0 0" }}>
+    <p id={id} role="alert" className="mt-1 text-sm text-destructive">
       {message}
     </p>
   );

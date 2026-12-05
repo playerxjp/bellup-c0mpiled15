@@ -1,8 +1,11 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { SiteHeader } from "@/components/site-header";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { resolveActiveOrganizationId } from "@/features/reply-draft/organization";
 import { auth } from "@/server/auth";
 import { prisma } from "@/server/db";
+import { LogoutButton } from "../login/logout-button";
 import { ReplyScreen } from "./reply-screen";
 
 // 返信画面（docs/designdoc/reply-draft.md の「画面」）。デスクトップアプリが開く。Web のトップからはリンクしない。
@@ -21,16 +24,27 @@ export default async function ReplyPage() {
 
   return (
     <>
+      <SiteHeader email={session.user.email} actions={<LogoutButton />} />
       {organizationId ? (
         <ReplyScreen />
       ) : (
-        <main>
-          <h1>返信案</h1>
-          <p>組織に所属していません</p>
+        <main className="mx-auto w-full max-w-3xl px-4 py-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>
+                <h1 className="text-xl">返信案</h1>
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-sm text-muted-foreground">組織に所属していません</p>
+            </CardContent>
+          </Card>
         </main>
       )}
       {showDemoNotice && (
-        <footer style={{ marginTop: "2rem", color: "#666", fontSize: "0.85rem" }}>Fictional demo data</footer>
+        <footer className="mx-auto w-full max-w-3xl px-4 pb-6 text-xs text-muted-foreground">
+          Fictional demo data
+        </footer>
       )}
     </>
   );
