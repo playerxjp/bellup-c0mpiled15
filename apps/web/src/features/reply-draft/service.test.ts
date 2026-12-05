@@ -407,6 +407,20 @@ describe("createReplyDraft（追加した資料）", () => {
     ]);
   });
 
+  it("スタブ: B社の例で貼り付けた会話を追加すると、①は貼り付けた会話で「この返信で追加」の印が付く", async () => {
+    const { db } = fakeDb();
+
+    const outcome = await createReplyDraft(
+      { db, generator: createStubReplyGenerator() },
+      { ...actor, targetText: satoTarget, instruction: briefInstruction, attachments: [pasted] },
+    );
+
+    expect(outcome.ok).toBe(true);
+    if (!outcome.ok) return;
+    expect(outcome.draft.sources[0]).toMatchObject({ ref: 1, name: "貼り付けた会話 1", attachment: { page: null } });
+    expect(outcome.draft.plainText).toContain("12月14日");
+  });
+
   it("attachments を省略すると、AI に渡す追加した資料は空", async () => {
     const { db } = fakeDb();
     const generator = createStubReplyGenerator();
