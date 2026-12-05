@@ -1,12 +1,20 @@
 name: 機能要望
-description: 新しい機能や改善を提案する
+description: 新しい機能や改善を提案する（bootstrap 4）
 labels: ["enhancement"]
 body:
+  - type: input
+    id: users
+    attributes:
+      label: 利用者
+      description: 誰のための変更か
+      placeholder: 例）チームのオーナー
+    validations:
+      required: true
   - type: textarea
     id: problem
     attributes:
       label: 解決したい課題
-      description: 誰が何に困っているか
+      description: 利用者がいま何に困っているか
     validations:
       required: true
   - type: textarea
@@ -18,5 +26,26 @@ body:
   - type: textarea
     id: done
     attributes:
-      label: 完了条件
+      label: 受け入れ条件
+      description: PR で確かめられる形で書く。境界（直前・ちょうど・直後など）があれば含める
       placeholder: "- [ ] ..."
+    validations:
+      required: true
+  - type: textarea
+    id: out_of_scope
+    attributes:
+      label: 今回の対象外
+  - type: textarea
+    id: metrics
+    attributes:
+      label: 成功指標
+      description: DB に残る業務データから集計できるものにし、集計 SQL を書く（ログは集計に使わない）
+      value: |
+        ```sql
+        -- 
+        ```
+  - type: input
+    id: designdoc
+    attributes:
+      label: 設計メモ
+      description: 画面・API・DB をまたぐ変更や後から変えにくい判断があるときは docs/designdoc/<feature>.md を用意してリンクする。なければ「なし」

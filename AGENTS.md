@@ -47,6 +47,21 @@ bypass シークレット、テストユーザーのパスワード、DB の接�
 - **DB スキーマ**を変えたら `pnpm db:migrate` でマイグレーションを作り、生成された SQL を確認して同じ PR に含める。Better Auth を更新したら `pnpm auth:generate` でスキーマ差分を確認する。
 - シードは何度実行しても重複しないように書く。パスワードなどの秘密は環境変数で受け取り、リポジトリに書かない。
 
+## 実装の約束
+
+- **画面からの更新は Server Actions。** Route Handler は外部から呼ばれる入口（Better Auth、Webhook など）にだけ使う。
+- **入力は zod で検証する。** スキーマは `src/features/<feature>/` に置き、画面のフォームでも同じものを使う。
+- **認可を最初に確かめる。** DB に触れる前に `src/server/auth/guard.ts` の `requireSession` / `requireMembership` を呼ぶ。
+- **業務ロジックは `src/features/` に置く。** Server Action と Route Handler は入力検証・認可・呼び出しだけにし、判定や計算は `src/features/` の関数にして Vitest で試す。
+- **結果の返し方をそろえる。** Server Action は成功時のデータか、利用者に見せる理由（例 `expired`）を返す。想定外の例外はそのまま投げ、`error.tsx` で扱う。
+
+## Issue と設計メモ
+
+- Issue には利用者、解決したい課題、受け入れ条件、今回の対象外、成功指標（集計 SQL）を書く（`.github/ISSUE_TEMPLATE/feature.yml`）。
+- 画面・API・DB をまたぐ変更や、後から変えにくい判断がある場合は、実装の前に `docs/designdoc/<feature>.md`（`_template.md` をコピー）で方針を決め、Issue からリンクする。文言修正など受け入れ条件だけで実装方法が明らかな変更は Issue だけで進める。
+- 実装中に Issue や設計メモの前提が変わったら担当者に確認し、同じ PR で設計メモを更新する。
+- PR には実行できたテストと、残った確認事項を書く。
+
 ## 権限の範囲
 
 - `prisma migrate reset` や `prisma migrate dev` など破壊的・開発用の DB コマンドは、ローカルの開発用 DB 以外に実行しない。
