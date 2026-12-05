@@ -4,6 +4,7 @@ import {
   createClaudeReplyGenerator,
   createProviderReplyGenerator,
   createReplyGenerator,
+  generateCheckedDraft,
   generateCheckedReply,
   REPLY_EFFORT,
   REPLY_MODEL,
@@ -242,6 +243,100 @@ describe("generateCheckedReply", () => {
   it("検証を通れば選んだ案件とともに返す", async () => {
     const result = await generateCheckedReply(generatorReturning({ ok: true, output: OUTPUT, model: "m" }), INPUT);
     expect(result).toEqual({ ok: true, output: OUTPUT, model: "m", project: INPUT.projects[0] });
+  });
+});
+
+describe("generateCheckedDraft", () => {
+  function generatorReturning(result: Awaited<ReturnType<ReplyGenerator["generate"]>>): ReplyGenerator {
+    return { generate: async () => result };
+  }
+
+  const TOGAMI_INPUT: ReplyPromptInput = {
+    targetText: "戸上\nc0mpiled-15: SanFransokyo #3に審査員として参加いただけませんか？",
+    instruction: "日程を確認する。ぜひ出たいけど、ちょっと待って",
+    client: { name: "c0mpiled" },
+    contact: { name: "戸上", title: null },
+    projects: [],
+    allowProvisional: true,
+  };
+
+  const PROVISIONAL_OUTPUT: ModelOutput = {
+    projectId: null,
+    citations: [{ id: "c1", sourceId: "reply_target", quote: "審査員として参加いただけませんか" }],
+    segments: [
+      { text: "ぜひ参加したいと考えております。日程を確認のうえ改めてご連絡いたします。", citationIds: ["c1"] },
+    ],
+    provisional: {
+      projectName: "c0mpiled-15 審査員参加",
+      projectSummary: "ハッカソンの審査員としての参加",
+      known: [{ text: "審査員としての参加の依頼", citationIds: ["c1"] }],
+      pending: ["日程"],
+    },
+    inferredContact: null,
+  };
+
+  it("allowProvisional が true で projectId が null なら、validateProvisionalOutput で検証して provisional で返す", async () => {
+    const result = await generateCheckedDraft(
+      generatorReturning({ ok: true, output: PROVISIONAL_OUTPUT, model: "m" }),
+      TOGAMI_INPUT,
+    );
+    expect(result).toEqual({ ok: true, matchStatus: "provisional", output: PROVISIONAL_OUTPUT, model: "m" });
+  });
+
+  it("仮の案件の検証に通らなければ generation_failed（根拠のない確定の言い方）", async () => {
+    const output: ModelOutput = {
+      ...PROVISIONAL_OUTPUT,
+      segments: [{ text: "参加します。", citationIds: ["c1"] }],
+    };
+    expect(await generateCheckedDraft(generatorReturning({ ok: true, output, model: "m" }), TOGAMI_INPUT)).toEqual({
+      ok: false,
+      reason: "generation_failed",
+      cause: "unsupported_commitment",
+    });
+  });
+
+  it.each([false, undefined])(
+    "allowProvisional が %s（案件を選び直したとき）なら projectId が null の出力は generation_failed",
+    async (allowProvisional) => {
+      const output: ModelOutput = { ...PROVISIONAL_OUTPUT };
+      expect(
+        await generateCheckedDraft(generatorReturning({ ok: true, output, model: "m" }), {
+          ...INPUT,
+          allowProvisional,
+        }),
+      ).toEqual({ ok: false, reason: "generation_failed", cause: "unknown_project" });
+    },
+  );
+
+  it("projectId があれば #24 の検証で、選んだ案件とともに matched で返す（allowProvisional によらない）", async () => {
+    for (const allowProvisional of [true, false]) {
+      const result = await generateCheckedDraft(generatorReturning({ ok: true, output: OUTPUT, model: "m" }), {
+        ...INPUT,
+        allowProvisional,
+      });
+      expect(result).toEqual({
+        ok: true,
+        matchStatus: "matched",
+        output: OUTPUT,
+        model: "m",
+        project: INPUT.projects[0],
+      });
+    }
+  });
+
+  it("生成の失敗・#24 の検証の失敗は generation_failed", async () => {
+    expect(await generateCheckedDraft(generatorReturning({ ok: false, reason: "timeout" }), INPUT)).toEqual({
+      ok: false,
+      reason: "generation_failed",
+      cause: "timeout",
+    });
+    const output: ModelOutput = { ...OUTPUT, segments: [{ text: "12月14日に提供します。", citationIds: [] }] };
+    expect(
+      await generateCheckedDraft(generatorReturning({ ok: true, output, model: "m" }), {
+        ...INPUT,
+        allowProvisional: true,
+      }),
+    ).toEqual({ ok: false, reason: "generation_failed", cause: "unsupported_fact" });
   });
 });
 
