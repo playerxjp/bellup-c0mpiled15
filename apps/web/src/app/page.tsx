@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { formatOrganizationSummary } from "@/features/organization/summary";
 import { prisma } from "@/server/db";
 
@@ -30,7 +31,11 @@ export default async function HomePage() {
       ) : (
         <ul>
           {organizations.map((org) => (
-            <li key={org.id}>{formatOrganizationSummary({ name: org.name, memberCount: org._count.members })}</li>
+            <li key={org.id}>
+              <Link href={`/teams/${org.slug}`}>
+                {formatOrganizationSummary({ name: org.name, memberCount: org._count.members })}
+              </Link>
+            </li>
           ))}
         </ul>
       )}

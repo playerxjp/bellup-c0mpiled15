@@ -4,8 +4,36 @@ import { prisma } from "../src/server/db";
 
 // 開発用 DB と PR 専用 DB にだけテストユーザーとチームを作る（bootstrap 1.6）。
 // 何度実行しても重複しない。パスワードは環境変数から受け取り、リポジトリに書かない。
+//
+// - オーナー（SEED_USER_EMAIL）: サンプルチームのオーナー
+// - メンバー（SEED_MEMBER_EMAIL）: サンプルチームのメンバーで、ほかのチームのオーナー
+//   オーナーはほかのチームに所属しない（所属していないチームを開けないことの確認に使う）
 
 const SAMPLE_ORG = { name: "サンプルチーム", slug: "sample-team" };
+const OTHER_ORG = { name: "ほかのチーム", slug: "other-team" };
+
+async function ensureUser(email: string, password: string, name: string) {
+  const existing = await prisma.user.findUnique({ where: { email } });
+  if (existing) return existing;
+  const result = await auth.api.signUpEmail({ body: { email, password, name } });
+  console.log(`created user ${email}`);
+  return prisma.user.findUniqueOrThrow({ where: { id: result.user.id } });
+}
+
+async function ensureOrganization(org: { name: string; slug: string }, ownerId: string) {
+  const existing = await prisma.organization.findUnique({ where: { slug: org.slug } });
+  if (existing) return existing;
+  await auth.api.createOrganization({ body: { ...org, userId: ownerId } });
+  console.log(`created organization ${org.slug}`);
+  return prisma.organization.findUniqueOrThrow({ where: { slug: org.slug } });
+}
+
+async function ensureMember(organizationId: string, userId: string) {
+  const existing = await prisma.member.findFirst({ where: { organizationId, userId } });
+  if (existing) return;
+  await auth.api.addMember({ body: { organizationId, userId, role: "member" } });
+  console.log(`added member ${userId} to ${organizationId}`);
+}
 
 async function main() {
   if (process.env.VERCEL_ENV === "production") {
@@ -16,19 +44,14 @@ async function main() {
   if (!email || !password) {
     throw new Error("SEED_USER_EMAIL and SEED_USER_PASSWORD are required");
   }
+  const memberEmail = process.env.SEED_MEMBER_EMAIL || "member@example.com";
 
-  let user = await prisma.user.findUnique({ where: { email } });
-  if (!user) {
-    const result = await auth.api.signUpEmail({ body: { email, password, name: "サンプル オーナー" } });
-    user = await prisma.user.findUniqueOrThrow({ where: { id: result.user.id } });
-    console.log(`created user ${email}`);
-  }
+  const owner = await ensureUser(email, password, "サンプル オーナー");
+  const member = await ensureUser(memberEmail, password, "サンプル メンバー");
 
-  const org = await prisma.organization.findUnique({ where: { slug: SAMPLE_ORG.slug } });
-  if (!org) {
-    await auth.api.createOrganization({ body: { ...SAMPLE_ORG, userId: user.id } });
-    console.log(`created organization ${SAMPLE_ORG.slug}`);
-  }
+  const sample = await ensureOrganization(SAMPLE_ORG, owner.id);
+  await ensureMember(sample.id, member.id);
+  await ensureOrganization(OTHER_ORG, member.id);
 }
 
 main()

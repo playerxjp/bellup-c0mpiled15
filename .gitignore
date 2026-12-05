@@ -16,6 +16,8 @@ apps/web/src/server/db/generated/
 # Playwright
 test-results/
 playwright-report/
+# auth.setup.ts が保存するログイン済みのセッション
+tests/e2e/.auth/
 
 .DS_Store
 
