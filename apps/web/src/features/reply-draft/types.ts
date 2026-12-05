@@ -64,6 +64,11 @@ export type NumberedSource = {
   kind: SourceKind | null;
   name: string;
   quote: string;
+  /**
+   * 追加した資料からの引用のときだけ（`markAttachmentSources` が付ける）。`position` は追加した順（`attachment:N` の N）、
+   * `page` は PDF のときだけ値がある
+   */
+  attachment?: { position: number; page: number | null };
 };
 
 /** 返信案の文と、その文が参照する番号 */
@@ -103,14 +108,22 @@ export type ReplyDraftView = {
   /** 「既存の案件を選ぶ」の候補。`matched` では空 */
   projectChoices: ProjectChoice[];
   /** この返信で参照したソース（ref の昇順） */
-  sources: { ref: number; origin: ReplyDraftSourceOrigin; kind: SourceKind | null; name: string; quote: string }[];
+  sources: {
+    ref: number;
+    origin: ReplyDraftSourceOrigin;
+    kind: SourceKind | null;
+    name: string;
+    quote: string;
+    /** 追加した資料からの引用のときだけ（「この返信で追加」）。`page` は PDF のときだけ値がある */
+    attachment?: { page: number | null };
+  }[];
   segments: NumberedSegment[];
   /** コピーする文（番号なし） */
   plainText: string;
 };
 
 export type GenerateReplyDraftFieldErrors = Partial<
-  Record<"targetText" | "instruction" | "projectId" | "projectScope", string[]>
+  Record<"targetText" | "instruction" | "projectId" | "projectScope" | "attachments", string[]>
 >;
 
 /** Server Action `generateReplyDraft` の結果 */

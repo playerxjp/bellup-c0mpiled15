@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { generateCheckedReply, type ReplyGenerator } from "./ai";
+import type { AttachmentInput } from "./attachments/types";
 import { numberCitations, toPlainText } from "./citations";
 import { loadMatchCandidates } from "./match";
 import { recordReplyCopy, saveReplyDraft } from "./record";
@@ -30,6 +31,8 @@ export type CreateReplyDraftInput = {
   instruction: string;
   /** 案件を選び直したときだけ */
   projectId?: string;
+  /** この返信で追加した資料（検証を通ったもの）。省略は空と同じ（docs/designdoc/reply-attachments.md の「API」） */
+  attachments?: AttachmentInput[];
 };
 
 export type CreateReplyDraftOutcome =

@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useRef, useState, useTransition } from "react";
+import { Button } from "@/components/ui/button";
 import { REGISTRATION_MESSAGES } from "@/features/registration/schema";
 
 /**
@@ -11,7 +12,8 @@ export type DeleteAction = () => Promise<{ message: string } | undefined>;
 
 /**
  * 詳細の画面の「削除」。押すと `<dialog>` で確かめ、「削除する」で `action` を呼ぶ
- * （docs/designdoc/registration.md の「削除」）。`action` は `deleteXxx.bind(null, id)` のように ID を束ねて渡す。
+ * （docs/designdoc/registration.md の「削除」）。見た目は shadcn/ui の AlertDialog にそろえ、要素は `<dialog>` のまま
+ * （docs/designdoc/ui-foundation.md）。`action` は `deleteXxx.bind(null, id)` のように ID を束ねて渡す。
  */
 export function DeleteDialog({ name, action }: { name: string; action: DeleteAction }) {
   const messageId = useId();
@@ -38,23 +40,30 @@ export function DeleteDialog({ name, action }: { name: string; action: DeleteAct
 
   return (
     <>
-      <button type="button" onClick={open}>
+      <Button type="button" variant="destructive" onClick={open}>
         削除
-      </button>
+      </Button>
       {message && (
-        <p role="alert" style={{ color: "#b00020" }}>
+        <p role="alert" className="text-sm text-destructive">
           {message}
         </p>
       )}
-      <dialog ref={dialogRef} aria-labelledby={messageId}>
-        <p id={messageId}>{REGISTRATION_MESSAGES.deleteConfirm(name)}</p>
-        <div style={{ display: "flex", gap: "0.5rem" }}>
-          <button type="button" onClick={confirm} disabled={pending}>
+      <dialog
+        ref={dialogRef}
+        aria-labelledby={messageId}
+        className="m-auto w-full max-w-[calc(100%-2rem)] rounded-lg border bg-background p-6 text-foreground shadow-lg backdrop:bg-black/50 sm:max-w-lg"
+      >
+        <p id={messageId} className="text-sm leading-relaxed">
+          {REGISTRATION_MESSAGES.deleteConfirm(name)}
+        </p>
+        {/* フォーカスの順（「削除する」→「キャンセル」）は変えず、広い画面では右端に「削除する」を置く */}
+        <div className="mt-6 flex flex-col gap-2 sm:flex-row-reverse sm:justify-start">
+          <Button type="button" variant="destructive" onClick={confirm} disabled={pending}>
             削除する
-          </button>
-          <button type="button" onClick={close} disabled={pending}>
+          </Button>
+          <Button type="button" variant="outline" onClick={close} disabled={pending}>
             キャンセル
-          </button>
+          </Button>
         </div>
       </dialog>
     </>
