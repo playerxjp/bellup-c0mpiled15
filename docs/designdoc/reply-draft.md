@@ -2,7 +2,7 @@
 
 - Issue: #24
 - 状態: 決定
-- 実装: #38（基盤）
+- 実装: #38（基盤）、#39（照合と記録）、#40（ログイン画面）、#43（AI の生成と引用の検証）、#46（デスクトップアプリ）
 
 ## 背景と目的
 
@@ -25,7 +25,7 @@
   - クリップボードの読み書き。preload の `contextBridge` で `window.bellup` だけを渡す（下の「デスクトップアプリと画面の取り決め」）
   - メニューバー（トレイ）に常駐し、「開く」「ログイン画面を開く」「終了」を置く
 - **安全のための設定。** `contextIsolation: true`・`sandbox: true`・`nodeIntegration: false`。設定した bellup の URL の origin 以外へは移動させず（`will-navigate` で止め、`setWindowOpenHandler` は外部ブラウザーで開く）、IPC は送り元のフレームの origin を確かめてから応じる。
-- **開く URL はビルド時の設定。** 既定は本番の URL、開発では `http://localhost:3000`。Preview は Vercel Authentication で保護されているので、デスクトップアプリからは使わない。
+- **開く URL はビルド時の設定（`BELLUP_URL`）。** 開発では `http://localhost:3000`。本番のプロジェクトがまだないため、配布用のビルド（`pnpm desktop:dist:mac`）では既定値を持たせず `BELLUP_URL` を必須にする（#36 で変更。本番の URL が決まったら既定値にする）。Preview は Vercel Authentication で保護されているので、デスクトップアプリからは使わない。
 - **対象の OS は macOS だけ**（モックは ⌘ 操作）。コードは Windows でも動く書き方にするが、Windows 版の配布と確認は今回の対象外。
 - **配布は署名なしのローカルビルドまで。** 署名・公証（Apple Developer のアカウントが要る）と自動更新は別の issue にする。画面の更新は Web 側で届くので、シェルの更新頻度は低い。
 
@@ -86,7 +86,7 @@
     - 日付・金額・条件は資料にある場合だけ根拠を付けて書き、なければ「確認中」と書く
     - 社内向けの予定（社内検証など）は顧客に伝えない
     - 指示を優先する（例「日程は確認中と伝えて」では日付を確定させない）
-  - 拒否（`stop_reason: "refusal"`）は生成の失敗として扱う。server-side fallback を使うかは、SDK の対応を確かめて実装タスク 3 で決める。
+  - 拒否（`stop_reason: "refusal"`）は生成の失敗として扱う。server-side fallback は使わない（実装タスク 3 で決定）。SDK では beta の `client.beta.messages` でしか渡せず、別のモデルで作り直す分だけ 30 秒を超えやすいため。
 - **送る資料の量の上限。** 1 回の生成で送る資料の本文は合計 100,000 文字まで。超えたら AI を呼ばず「参照する資料が多すぎます」と表示する。1 案件あたりの資料の件数・文字数の上限は #25 の登録で決める。
 
 選ばなかった案:
@@ -211,7 +211,7 @@ Server Action `recordReplyCopy(input)`
 | `match.ts` | `findMatchedContact(text, contacts)`（純粋な関数、一致しなければ `null`）、`loadMatchCandidates(db, organizationId, text): Promise<MatchCandidates \| null>`（相手がいない・案件がなければ `null`） |
 | `clipboard.ts` | `shouldLoadClipboard({ clipboard, currentTarget, lastCopied }): boolean` |
 | `record.ts` | `saveReplyDraft(db, record): Promise<{ id }>`、`recordReplyCopy(db, organizationId, input): Promise<"recorded" \| "not_found">` |
-| `ai.ts` | `createReplyGenerator({ useStub })`、`ReplyGenerator` 型（`generate(input)` は失敗を例外でなく `{ ok: false, reason }` で返す）、モデル・effort・タイムアウトの定数 |
+| `ai.ts` | `createReplyGenerator({ useStub })`、`ReplyGenerator` 型（`generate(input)` は失敗を例外でなく `{ ok: false, reason }` で返す）、モデル・effort・タイムアウトの定数。#34 で追加: `generateCheckedReply(generator, input)`（生成と `validateModelOutput` を続けて呼び、どの失敗も `generation_failed` にする）、`createClaudeReplyGenerator(getClient)`（偽のクライアントで試すため） |
 | `prompt.ts` | `buildReplyPrompt(input): { system, user }`、`ReplyPromptInput` 型 |
 | `citations.ts` | `validateModelOutput(output, candidates)`（`{ ok: true, project }` か `{ ok: false, reason }`）、`numberCitations(output, sources)`、`toPlainText(segments)` |
 | `stub.ts` | `shouldUseAiStub({ vercelEnv, stubCookie })`、`createStubOutput(input)`（`__fail__` は `null`）、Cookie 名 `AI_STUB_COOKIE` |
