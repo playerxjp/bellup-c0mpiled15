@@ -1,5 +1,5 @@
 import { INSTRUCTION_SOURCE_ID, REPLY_TARGET_SOURCE_ID, type SourceKind } from "./schema";
-import type { CandidateProject } from "./types";
+import type { CandidateProject, CandidateSource } from "./types";
 
 // 返信案を作るプロンプト（docs/designdoc/reply-draft.md の「AI」）。
 // system は毎回同じ文にして、返信対象・指示・資料は user に入れる。
@@ -23,6 +23,11 @@ export type ReplyPromptInput = {
    * 省略は false（#24 の呼び出し元と `scripts/check-reply-draft.ts` を変えないため）
    */
   allowProvisional?: boolean;
+  /**
+   * この返信で追加した資料（`toAttachmentSources` で `attachment:N` の id を振ったもの）。
+   * 案件の資料とは別の節に 1 回だけ載せる。省略は空と同じ（docs/designdoc/reply-attachments.md の「AI」）
+   */
+  attachments?: CandidateSource[];
 };
 
 export type ReplyPrompt = {

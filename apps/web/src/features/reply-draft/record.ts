@@ -1,3 +1,4 @@
+import type { AttachmentFileFormat, AttachmentMethod } from "./attachments/schema";
 import type { RecordReplyCopyInput, ReplyDraftMatchStatus, ReplyDraftSourceOrigin, SourceKind } from "./schema";
 import type { Db, NumberedSegment } from "./types";
 
@@ -40,6 +41,31 @@ export type ReplyDraftRecord = {
     kind: SourceKind | null;
     name: string;
     quote: string;
+    /**
+     * 追加した資料からの引用のときだけ。`position` は `attachments[].position`、`page` は PDF のページ番号。
+     * このとき `sourceId` は null（`reply_draft_source` の `attachmentId` とどちらか一方）
+     */
+    attachment?: { position: number; page: number | null };
+  }[];
+  /**
+   * この返信で追加した資料（docs/designdoc/reply-attachments.md の「データ」）。同じトランザクションで
+   * `reply_draft_attachment` に書く。省略は空と同じ
+   */
+  attachments?: {
+    /** 追加した順（1〜5）。`attachment:N` の N */
+    position: number;
+    method: AttachmentMethod;
+    kind: SourceKind;
+    name: string;
+    body: string;
+    /** `file` のときだけ */
+    fileFormat: AttachmentFileFormat | null;
+    /** バイト。`file` のときだけ */
+    fileSize: number | null;
+    /** pdf の各ページの本文の開始位置。pdf 以外は空 */
+    pageOffsets: number[];
+    /** 返信案で引用されたか */
+    cited: boolean;
   }[];
   /** 応答したモデル（スタブは "stub"） */
   model: string;
