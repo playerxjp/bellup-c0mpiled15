@@ -1,0 +1,22 @@
+# 新しい issue と PR を GitHub Project に自動で追加する。
+# 必要な設定: リポジトリ変数 PROJECT_URL（例: https://github.com/users/<owner>/projects/1）と
+# シークレット ADD_TO_PROJECT_PAT（Projects の read/write 権限を持つ token）。
+name: add-to-project
+
+on:
+  issues:
+    types: [opened, reopened, transferred]
+  pull_request_target:
+    types: [opened, reopened]
+
+permissions: {}
+
+jobs:
+  add:
+    if: vars.PROJECT_URL != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/add-to-project@v1.0.2
+        with:
+          project-url: ${{ vars.PROJECT_URL }}
+          github-token: ${{ secrets.ADD_TO_PROJECT_PAT }}
