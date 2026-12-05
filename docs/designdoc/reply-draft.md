@@ -82,7 +82,7 @@
   - 日付・金額のパターン（`12月14日`・`12/14`・`10,000円`・`December 14` など）を含む文に根拠がない、ということがない
 - **①② の番号はサーバーで振る。** 返信案の中で初めて使われた順に ①②… とし、使われなかった引用は捨てる。番号は表示のためだけで、コピーする文（`segments[].text` をつないだもの）には入らない。
 - **モデルとリクエスト。**
-  - OpenAI のモデルは環境変数 `OPENAI_MODEL` で変えられ、未設定なら `gpt-6.2-astra`。structured outputs のガイドの「Supported models」が「For new projects, start with `gpt-6.2-astra`」としているため（2026-12-05 に確認。[Supported models](https://developers.openai.com/api/docs/guides/structured-outputs#supported-models)、[GPT-6.2 Astra](https://developers.openai.com/api/docs/models/gpt-6.2-astra) の Features に structured_outputs）。reasoning effort は指定せずモデルの既定を使う。`max_output_tokens` は Claude の `max_tokens` と同じ 16,000。毎回同じ指示（`system`）は `input` の最初の `developer` メッセージにする（GPT-6.2 以降は top-level の `instructions` を `input` の後ろに置くため。[Using GPT-6.2](https://developers.openai.com/api/docs/guides/latest-model)）。
+  - OpenAI のモデルは環境変数 `OPENAI_MODEL` で変えられ、未設定なら `gpt-6.2-sol`。依頼者の判断で sol を既定にした。モデル選びのガイドが「For most API workflows, start with GPT-6.2 Sol at medium reasoning effort」としているため（2026-12-05 に確認。[Model selection](https://developers.openai.com/api/docs/guides/model-selection)、[GPT-6.2 Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol) の Model ID は `gpt-6.2-sol`、Supported features に structured_outputs、Responses API に対応）。最初の実装では structured outputs のガイドの「For new projects, start with `gpt-6.2-astra`」に従って `gpt-6.2-astra` にしていたが、依頼者の判断で変えた。reasoning effort は指定せずモデルの既定を使う。`max_output_tokens` は Claude の `max_tokens` と同じ 16,000。毎回同じ指示（`system`）は `input` の最初の `developer` メッセージにする（GPT-6.2 以降は top-level の `instructions` を `input` の後ろに置くため。[Using GPT-6.2](https://developers.openai.com/api/docs/guides/latest-model)）。
   - Claude のモデルは `claude-opus-5-5`。effort は `medium` を明示する（このモデルの既定と同じだが、変えたときに分かるように書く）。
   - 記録の `model` には応答が返したモデル名（実際に使ったもの）を入れる。
   - タイムアウトは 30 秒（SDK の `timeout: 30_000`、`maxRetries: 0`）。再試行はしない（30 秒を超えるため）。OpenAI・Claude とも同じ。
@@ -444,7 +444,7 @@ model ReplyDraftCopy {
 
 - **人が行うこと。**
   - `OPENAI_API_KEY` を Vercel の本番に設定する（`AI_PROVIDER` 未設定で OpenAI を使う）。Claude を使うなら `AI_PROVIDER=anthropic` と `ANTHROPIC_API_KEY` を設定する。モデルを変えるなら `OPENAI_MODEL`。Preview にはキーを今回は設定しない（Preview の E2E はスタブで足りる）。Terraform で管理するかは人が決める。
-  - #62 のマージ前と公開前に、OpenAI で `check-reply-draft.ts` を実行し、`gpt-6.2-astra` が 30 秒に収まるかを確かめる。
+  - #62 のマージ前と公開前に、OpenAI で `check-reply-draft.ts` を実行し、`gpt-6.2-sol` が 30 秒に収まるかを確かめる。
   - 実装タスク 3 のマージ前と公開前に `check-reply-draft.ts` を実行する。
   - macOS でデスクトップアプリを確かめる。
 - **機能フラグ** は使わない。返信画面はデスクトップアプリからしか案内しないので、アプリを配るまで利用者には届かない。
@@ -499,4 +499,4 @@ ORDER BY 1;
 6. **根拠のない日付・金額。** サーバーで拒否し、生成の失敗として扱う。
 7. **1 回の生成で送る資料の上限。** 本文の合計 100,000 文字。超えたら生成しない。
 8. **モデルと 30 秒。** `claude-opus-5-5`・effort `medium` で始め、30 秒に収まるかはスクリプトの秒数で確かめる。収まらないときは effort を下げるか、モデルを変えるかを人が決める。
-9. **既定の AI（#62、仮決め）。** 依頼者の指示で、`AI_PROVIDER` で OpenAI と Claude を切り替え、既定を OpenAI（`gpt-6.2-astra`）にする。30 秒に収まらないときは `OPENAI_MODEL` で変える（例: モデル選びのガイドが「For most API workflows, start with GPT-6.2 Sol」とする `gpt-6.2-sol`。[Model selection](https://developers.openai.com/api/docs/guides/model-selection)）。人のレビューで変わったら #62 と合わせて直す。
+9. **既定の AI（#62、仮決め）。** 依頼者の指示で、`AI_PROVIDER` で OpenAI と Claude を切り替え、既定を OpenAI（`gpt-6.2-sol`）にする。モデルは依頼者の判断で sol を既定にした（[Model selection](https://developers.openai.com/api/docs/guides/model-selection) の「For most API workflows, start with GPT-6.2 Sol」）。30 秒に収まらない・品質が足りないときは `OPENAI_MODEL` で変える（例: `gpt-6.2-astra`）。人のレビューで変わったら #62 と合わせて直す。

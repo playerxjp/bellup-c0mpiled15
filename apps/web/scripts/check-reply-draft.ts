@@ -153,7 +153,7 @@ async function main() {
   const timeoutMs = provider === "openai" ? OPENAI_TIMEOUT_MS : REPLY_TIMEOUT_MS;
   console.log(
     provider === "openai"
-      ? `provider=openai model=${resolveOpenAIModel(process.env.OPENAI_MODEL)} timeout=${timeoutMs}ms runs=${RUNS_PER_CASE}`
+      ? `provider=openai model=${resolveOpenAIModel(process.env.OPENAI_MODEL)}${process.env.OPENAI_MODEL?.trim() ? "" : `（既定。OPENAI_MODEL で変更可）`} timeout=${timeoutMs}ms runs=${RUNS_PER_CASE}`
       : `provider=anthropic model=${REPLY_MODEL} effort=${REPLY_EFFORT} timeout=${timeoutMs}ms runs=${RUNS_PER_CASE}`,
   );
   const generator = createReplyGenerator({ useStub: false });

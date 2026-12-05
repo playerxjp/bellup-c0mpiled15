@@ -140,7 +140,7 @@ describe("createClaudeReplyGenerator", () => {
 describe("AI_PROVIDER による切り替え", () => {
   function fakeClients() {
     const openaiParse = vi.fn(async () => ({
-      model: "gpt-6.2-astra-2026-12-01",
+      model: "gpt-6.2-sol-2026-12-01",
       status: "completed",
       incomplete_details: null,
       output: [],
@@ -163,19 +163,21 @@ describe("AI_PROVIDER による切り替え", () => {
     expect(resolveAiProvider("OpenAI")).toBeNull();
   });
 
-  it("AI_PROVIDER 未設定なら OpenAI（既定のモデル gpt-6.2-astra）を使い、Claude は呼ばない", async () => {
+  it("AI_PROVIDER 未設定なら OpenAI（既定のモデル gpt-6.2-sol）を使い、Claude は呼ばない", async () => {
     const { clients, openaiParse, anthropicParse } = fakeClients();
     const result = await createProviderReplyGenerator({}, clients).generate(INPUT);
-    expect(result).toEqual({ ok: true, output: OUTPUT, model: "gpt-6.2-astra-2026-12-01" });
+    expect(result).toEqual({ ok: true, output: OUTPUT, model: "gpt-6.2-sol-2026-12-01" });
     expect(openaiParse).toHaveBeenCalledTimes(1);
-    expect((openaiParse.mock.calls[0] as unknown[])[0]).toMatchObject({ model: "gpt-6.2-astra" });
+    expect((openaiParse.mock.calls[0] as unknown[])[0]).toMatchObject({ model: "gpt-6.2-sol" });
     expect(anthropicParse).not.toHaveBeenCalled();
   });
 
   it("AI_PROVIDER=openai と OPENAI_MODEL でモデルを変えられる", async () => {
     const { clients, openaiParse } = fakeClients();
-    await createProviderReplyGenerator({ AI_PROVIDER: "openai", OPENAI_MODEL: "gpt-6.2-sol" }, clients).generate(INPUT);
-    expect((openaiParse.mock.calls[0] as unknown[])[0]).toMatchObject({ model: "gpt-6.2-sol" });
+    await createProviderReplyGenerator({ AI_PROVIDER: "openai", OPENAI_MODEL: "gpt-6.2-astra" }, clients).generate(
+      INPUT,
+    );
+    expect((openaiParse.mock.calls[0] as unknown[])[0]).toMatchObject({ model: "gpt-6.2-astra" });
   });
 
   it("AI_PROVIDER=anthropic なら Claude（claude-opus-5-5）を使い、OpenAI は呼ばない", async () => {

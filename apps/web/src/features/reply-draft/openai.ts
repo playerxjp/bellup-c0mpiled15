@@ -12,12 +12,12 @@ import type { ReplyGenerationFailure } from "./types";
 // 根拠: https://developers.openai.com/api/docs/guides/structured-outputs
 
 /**
- * `OPENAI_MODEL` が未設定のときのモデル。structured outputs の公式ガイドの「Supported models」が
- * 「For new projects, start with `gpt-6.2-astra`」としている（2026-12-05 に確認）。
- * https://developers.openai.com/api/docs/guides/structured-outputs#supported-models
- * https://developers.openai.com/api/docs/models/gpt-6.2-astra（Features に structured_outputs）
+ * `OPENAI_MODEL` が未設定のときのモデル。依頼者の判断で `gpt-6.2-sol` にした。モデル選びの公式ガイドが
+ * 「For most API workflows, start with GPT-6.2 Sol at medium reasoning effort」としている（2026-12-05 に確認）。
+ * https://developers.openai.com/api/docs/guides/model-selection
+ * https://developers.openai.com/api/docs/models/gpt-6.2-sol（Model ID `gpt-6.2-sol`、Supported features に structured_outputs）
  */
-export const OPENAI_DEFAULT_MODEL = "gpt-6.2-astra";
+export const OPENAI_DEFAULT_MODEL = "gpt-6.2-sol";
 /** SDK の `timeout`。`maxRetries: 0` で再試行しない（Claude と同じ） */
 export const OPENAI_TIMEOUT_MS = 30_000;
 /** 推論の分も含めて打ち切られない量にする（Claude の `max_tokens` と同じ値） */

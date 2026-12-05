@@ -54,11 +54,11 @@ function parsedResponse(overrides: Record<string, unknown> = {}) {
 }
 
 describe("resolveOpenAIModel", () => {
-  it("OPENAI_MODEL が未設定・空なら gpt-6.2-astra、あればその値", () => {
-    expect(OPENAI_DEFAULT_MODEL).toBe("gpt-6.2-astra");
-    expect(resolveOpenAIModel(undefined)).toBe("gpt-6.2-astra");
-    expect(resolveOpenAIModel("  ")).toBe("gpt-6.2-astra");
-    expect(resolveOpenAIModel(" gpt-6.2-sol ")).toBe("gpt-6.2-sol");
+  it("OPENAI_MODEL が未設定・空なら gpt-6.2-sol、あればその値", () => {
+    expect(OPENAI_DEFAULT_MODEL).toBe("gpt-6.2-sol");
+    expect(resolveOpenAIModel(undefined)).toBe("gpt-6.2-sol");
+    expect(resolveOpenAIModel("  ")).toBe("gpt-6.2-sol");
+    expect(resolveOpenAIModel(" gpt-6.2-astra ")).toBe("gpt-6.2-astra");
   });
 });
 
