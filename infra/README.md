@@ -42,7 +42,7 @@ GitHub の環境に渡す秘密情報（bypass シークレットなど）は HC
      | Terraform variable | `vercel_team` | Vercel のチーム ID | |
      | Terraform variable | `neon_org_id` | Neon の Organization ID | |
      | Terraform variable | `app_name` | プロジェクト名の接頭辞（例 `bellup`） | |
-     | Terraform variable | `staging_domain` | 任意。固定ドメインを使うときだけ | |
+     | Terraform variable | `staging_domain` | 任意。独自ドメインを使うときだけ。無ければ `<app_name>-verification.vercel.app` | |
      | Terraform variable | `better_auth_secret_preview` | `openssl rand -base64 32` で生成 | ✓ |
      | Terraform variable | `seed_user_password` | テストユーザーのパスワード | ✓ |
      | Terraform variable | `production_reviewer_ids` | 本番の承認者の GitHub ユーザー ID（HCL の list、例 `[12345]`） | |

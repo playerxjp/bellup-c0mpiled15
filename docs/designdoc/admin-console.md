@@ -46,9 +46,10 @@
 - **dmg を作る操作は「`apps/desktop/package.json` の版を上げる PR をマージする」こと。** 版を上げなければ、`apps/desktop` を直しても公開されない。版を上げずに同じタグを作り直すことはしない（ダウンロード済みの人と中身が食い違うため）。
 - **ランナーは `macos-latest`（Apple シリコン）。** electron-builder は 1 台で arm64 と x64 の両方を作れる。macOS ランナーの分数は Linux より多く消費するが、公開リポジトリでは無料の範囲に入る。PR では `apps/desktop/**` を変えたときだけ動く。
 - **公開のジョブだけに `contents: write` を与える。** PR のジョブは `contents: read`。fork の PR では書き込み権限を持たない。アクションはほかのワークフローと同じくコミット SHA で固定する。
-- **`BELLUP_URL` は GitHub の環境 `staging` の変数から読む**（`environment: { name: staging, deployment: false }`）。`infra/github_environments.tf` で `staging_domain` があるときだけ `https://<staging_domain>` を入れる。空なら `scripts/build.mjs --release` が止まるので、公開のジョブは失敗する。本番の Vercel プロジェクトができたら、`production` の環境と本番のドメインに切り替える（その PR で設計メモを直す）。本番ができるまで staging を開くことは依頼者が決めた（「決めたこと」の 4）。
+- **`BELLUP_URL` は GitHub の環境 `staging` の変数から読む**（`environment: { name: staging, deployment: false }`）。`infra/vercel.tf` の `local.staging_url` を `infra/github_environments.tf` が入れる。独自ドメイン（`staging_domain`）がなければ、Vercel が割り当てる本番の URL `https://<app_name>-verification.vercel.app` にする（「決めたこと」の 4）。空なら `scripts/build.mjs --release` が止まるので、公開のジョブは失敗する。本番の Vercel プロジェクトができたら、`production` の環境と本番のドメインに切り替える（その PR で設計メモを直す）。本番ができるまで staging を開くことは依頼者が決めた（「決めたこと」の 4）。
   - Preview の URL は Vercel Authentication で守られ、デプロイごとに変わるので使わない（reply-draft.md と同じ）。
-  - staging の独自ドメインは `standard_protection` では守られない（`infra/vercel.tf` のコメント）。メンバーがデスクトップアプリから開けるのは、この独自ドメインか、将来の本番のドメイン。
+  - staging の独自ドメインと `.vercel.app` の本番の URL は、いまの `standard_protection`（Vercel の Legacy Standard Protection）では守られない。メンバーがデスクトップアプリから開けるのは、これらの URL か、将来の本番のドメイン。URL を知っている人はログイン画面まで開ける（依頼者が了承）。
+  - **staging の公開。** Release Please のリリースジョブ（bootstrap 7）はまだ無いので、それができるまでは `main` への push を Vercel の Git 連携がそのまま staging へデプロイする（`infra/vercel.tf` の `ignore_command` を外す）。staging のビルドだけ、ビルドの前に staging DB へ `prisma migrate deploy` を適用する（`build_command`。Production の `DATABASE_URL` は Neon の `staging` ブランチを指すことを依頼者が確かめた）。リリースジョブを作るときに、この運用をやめてジョブに移す。
 - **Release の本文**に、開く URL（`BELLUP_URL`）、コミット SHA、初回の開き方へのリンク（ダウンロードのページ）を書く。
 
 選ばなかった案:
@@ -335,7 +336,7 @@ model UsageReportView {
 
 ### 人が行うこと
 
-- **`BELLUP_URL` を設定する。** 本番ができるまで staging を開く（依頼者の判断）。Terraform の変数 `staging_domain` を設定し、HCP Terraform で apply する（`infra/github_environments.tf` が GitHub の環境 `staging` に `BELLUP_URL` を入れる）。
+- **staging を出し、`BELLUP_URL` を設定する。** 本番ができるまで staging を開く（依頼者の判断）。`infra/` の変更をマージして HCP Terraform で apply する（GitHub の環境 `staging` に `BELLUP_URL`、Vercel の Production に `BETTER_AUTH_URL` が入り、`main` の自動デプロイが動くようになる）。apply の後に Vercel で `main` を Redeploy し（apply 前のマージのデプロイは省略されている）、Domains に出る `.vercel.app` の URL が `BELLUP_URL` と同じことを確かめる。
 - **配布用のトークンは要らない**（`GITHUB_TOKEN` で足りる）。ただし、リポジトリの Settings → Actions → General の「Workflow permissions」で、ジョブが `permissions: contents: write` を宣言して使えることを確かめる。
 - **初回の Release（`desktop-v0.1.0`）を確かめる。** CI のタスクの PR をマージしたあと、Actions の `desktop-release` が成功し、Release に dmg 2 つと `SHA256SUMS.txt` があること。失敗したら `BELLUP_URL` を確かめて `workflow_dispatch` で再実行する。
 - **Gatekeeper での確認（実機の Mac）。** Apple シリコンの Mac（できれば macOS 15 以降と 14 以前の両方）と Intel の Mac で、ダウンロードのページから dmg を取り、ページの手順どおりに初回に開けること、⌘⇧B で返信画面が開くこと、ログインできること。ページの手順と違ったら、ダウンロードのページの文を直す issue を作る。
@@ -409,7 +410,7 @@ GROUP BY 1;
 1. **配布場所は GitHub Releases**（タグ `desktop-v<版>`、Latest にしない、dmg 2 つと `SHA256SUMS.txt`）。理由: 公開リポジトリなので認証も費用も要らず、`GITHUB_TOKEN` だけで置ける。選ばなかった案: Vercel Blob（費用・トークン・公開 URL は守れない）、`public/` に置く（大きなバイナリをリポジトリとビルドに含める）。
 2. **dmg を作る操作は「`apps/desktop/package.json` の版を上げて main にマージ」**（`workflow_dispatch` でも同じ処理）。版のタグがすでにあれば何もしない。理由: 中身の変わらない版を増やさず、ダウンロード済みのものと同じ版で中身が食い違わないようにする。選ばなかった案: マージのたびに作る、タグの push で作る、Release Please に相乗りする。
 3. **CI は `desktop-release.yml` を新しく作り、`macos-latest` で arm64 と x64 を作る。** PR では作るだけ、main では公開まで。公開のジョブだけ `contents: write`。理由: dmg の段階の誤りは macOS で作らないと分からない。`ci.yml` の必須チェックには入れない（`apps/desktop` を変えない PR で待たせない）。
-4. **`BELLUP_URL` は GitHub の環境 `staging` の変数**（Terraform で `staging_domain` から入れる）。本番ができるまで staging を開くことは、2026-12-05 に依頼者が決めた（メンバーは本番ができるまで staging のデータで使う）。本番ができたら `production` に切り替える。理由: Preview は保護されていて URL も変わる。staging の独自ドメインはメンバーが開ける。選ばなかった案: リポジトリ全体の変数（環境ごとに分ける bootstrap 3.4 の方針から外れる）。
+4. **`BELLUP_URL` は GitHub の環境 `staging` の変数**（Terraform で入れる。独自ドメインが無ければ Vercel の `.vercel.app` の URL。2026-12-05 に依頼者が決めた）。本番ができるまで staging を開くことは、2026-12-05 に依頼者が決めた（メンバーは本番ができるまで staging のデータで使う）。本番ができたら `production` に切り替える。理由: Preview は保護されていて URL も変わる。staging の独自ドメインはメンバーが開ける。選ばなかった案: リポジトリ全体の変数（環境ごとに分ける bootstrap 3.4 の方針から外れる）。
 5. **ナビゲーションは `AppHeader` を各レイアウトに置き、`/reply`・`/login`・`/invite/<id>` には置かない。** 項目は「クライアント」（#50〜#52 の画面の呼び名に合わせ、issue の「取引先」と同じもの）・「ダウンロード」・「管理」（owner・admin のみ）。理由: `/reply` はデスクトップアプリの小さなウィンドウで、別のページに移ると次のショートカットで返信画面が出なくなる。選ばなかった案: すべてを 1 つのルートグループに移す（#50・#51 と衝突）。
 6. **トップはログインしていればダッシュボード**（入口のカード）。ログインしていなければいまのトップに「ログイン」を足す。理由: 既存のスモークテストと開発用のチーム一覧を残す。選ばなかった案: 未ログインは `/login` に移す（開発用の一覧が見られなくなる）。
 7. **管理の中は `/admin/members`・`/admin/invitations`・`/admin/settings`・`/admin/usage` のタブ。** 理由: 実装タスクごとにディレクトリを分けて並列に渡せる。選ばなかった案: メンバーと招待を 1 ページにする（同じファイルを 2 つのタスクが触る）。

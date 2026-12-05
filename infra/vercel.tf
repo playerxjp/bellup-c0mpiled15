@@ -6,6 +6,10 @@ locals {
   vercel_regions = ["sin1"] # Neon のシンガポールとそろえる
   # mise.toml の Node.js メジャーとそろえる。Vercel が対応していない版なら apply が失敗するので、初回に照合する（bootstrap 1.1）
   node_version = "26.x"
+
+  # staging を開く URL（origin）。独自ドメインがなければ Vercel が割り当てる本番の URL（<プロジェクト名>.vercel.app）。
+  # 名前が他で使われていると Vercel は別の名前を割り当てるので、初回のデプロイ後に Domains の表示と照合する。
+  staging_url = "https://${coalesce(var.staging_domain, "${var.app_name}-verification.vercel.app")}"
 }
 
 resource "vercel_project" "verification" {
@@ -19,9 +23,11 @@ resource "vercel_project" "verification" {
     repo = "${var.github_owner}/${var.repository_name}"
   }
 
-  # Git 連携は PR の Preview にだけ使う。main の自動デプロイは止め、staging への公開はリリースジョブに一本化する。
-  # ignore_command が 0 で終わるとビルドを省略する。
-  ignore_command = "[ \"$VERCEL_ENV\" = \"production\" ]"
+  # main への push は Git 連携がそのまま staging（production ターゲット）へデプロイする。
+  # Release Please によるリリースジョブ（bootstrap 7）ができるまでの間の運用（docs/designdoc/admin-console.md「staging の公開」）。
+  # staging のビルドだけ、ビルドの前に staging DB へ未適用のマイグレーションを適用する。
+  # Preview の DB は preview-checks.yml が適用するので、ここでは触らない。
+  build_command = "if [ \"$VERCEL_ENV\" = \"production\" ]; then pnpm exec prisma migrate deploy; fi && pnpm run build"
 
   # チームのメンバー以外は Preview と staging を開けない（bootstrap 3.5）。
   # standard_protection は独自ドメイン（staging_domain）を守らない。守るには all_deployments（プランにより追加料金）を使う。
@@ -61,12 +67,11 @@ resource "vercel_project_environment_variable" "verification_auth_secret" {
 }
 
 # Preview は BETTER_AUTH_URL を置かず、アプリが VERCEL_URL から組み立てる。
-# staging もドメインがなければ置かない（VERCEL_URL から組み立てる）。
+# staging は VERCEL_URL がデプロイ固有の URL になり、開く URL と origin が食い違うので、固定の URL を置く。
 resource "vercel_project_environment_variable" "staging_auth_url" {
-  count      = var.staging_domain == null ? 0 : 1
   project_id = vercel_project.verification.id
   key        = "BETTER_AUTH_URL"
-  value      = "https://${var.staging_domain}"
+  value      = local.staging_url
   target     = ["production"]
   sensitive  = false
 }
