@@ -241,13 +241,13 @@ model ReplyDraftSource {
 
 | 順 | Issue | 内容 | 触ってよい範囲 | 依存 |
 |---|---|---|---|---|
-| 1 | | 基盤: Prisma（enum 2 つ、`reply_draft_attachment`、`reply_draft_source` の 2 列）とマイグレーション、`attachments/{schema,types}.ts` と zod の境界の Vitest、`attachments/{add,extract,sources}.ts` のシグネチャ、reply-draft の既存ファイルへの型の追加、依存の追加（`pdfjs-dist`・`mammoth`）、`next.config.ts` の `bodySizeLimit` | `apps/web/prisma/**`, `apps/web/src/features/reply-draft/attachments/{schema,types}.ts` と `schema.test.ts`, `attachments/{add,extract,sources}.ts`（シグネチャだけ）, `apps/web/src/features/reply-draft/{schema,types}.ts`, `prompt.ts`・`service.ts`・`record.ts` の型だけ, `apps/web/next.config.ts`, `apps/web/package.json`, `pnpm-lock.yaml` | #37 |
-| 2 | | 追加の判定とファイルの読み取り: 件数・貼り付け・名前・形式・大きさの判定、PDF・.docx・.txt・.md の取り出しとページの区切り、テスト用の固定ファイル | `apps/web/src/features/reply-draft/attachments/{add,extract}.ts` と各 `*.test.ts`, `apps/web/src/features/reply-draft/attachments/__fixtures__/**` | 1 |
-| 3 | | AI: プロンプトの「この返信で追加した資料」の節と指示、スタブ、確認用スクリプト | `apps/web/src/features/reply-draft/{prompt,stub}.ts` と各 `*.test.ts`, `apps/web/scripts/check-reply-attachments.ts` | 1 |
-| 4 | | 生成と記録: 追加した資料の id・検証への並べ方・ページ番号・印、`createReplyDraft` と `saveReplyDraft` の拡張、Server Action の入力 | `apps/web/src/features/reply-draft/attachments/sources.ts` と `sources.test.ts`, `apps/web/src/features/reply-draft/{service,record}.ts` と各 `*.test.ts`, `apps/web/src/app/reply/actions.ts` | 1 |
-| 5 | | 返信画面と E2E: 「＋参考資料を追加」、貼り付け・ファイルの追加、一覧（種類・名前・外す・理由）、ソースの印とページ番号、次の返信で消す | `apps/web/src/app/reply/**`（`actions.ts` を除く）, `tests/e2e/reply-attachments.spec.ts` | 2・3・4 |
+| 1 | #57 | 基盤: Prisma（enum 2 つ、`reply_draft_attachment`、`reply_draft_source` の 2 列）とマイグレーション、`attachments/{schema,types}.ts` と zod の境界の Vitest、`attachments/{add,extract,sources}.ts` のシグネチャ、reply-draft の既存ファイルへの型の追加、依存の追加（`pdfjs-dist`・`mammoth`）、`next.config.ts` の `bodySizeLimit` | `apps/web/prisma/**`, `apps/web/src/features/reply-draft/attachments/{schema,types}.ts` と `schema.test.ts`, `attachments/{add,extract,sources}.ts`（シグネチャだけ）, `apps/web/src/features/reply-draft/{schema,types}.ts`, `prompt.ts`・`service.ts`・`record.ts` の型だけ, `apps/web/next.config.ts`, `apps/web/package.json`, `pnpm-lock.yaml` | #37・#47・#53 |
+| 2 | #58 | 追加の判定とファイルの読み取り: 件数・貼り付け・名前・形式・大きさの判定、PDF・.docx・.txt・.md の取り出しとページの区切り、テスト用の固定ファイル | `apps/web/src/features/reply-draft/attachments/{add,extract}.ts` と各 `*.test.ts`, `apps/web/src/features/reply-draft/attachments/__fixtures__/**` | 1 |
+| 3 | #59 | AI: プロンプトの「この返信で追加した資料」の節と指示、スタブ、確認用スクリプト | `apps/web/src/features/reply-draft/{prompt,stub}.ts` と各 `*.test.ts`, `apps/web/scripts/check-reply-attachments.ts` | 1 |
+| 4 | #60 | 生成と記録: 追加した資料の id・検証への並べ方・ページ番号・印、`createReplyDraft` と `saveReplyDraft` の拡張、Server Action の入力 | `apps/web/src/features/reply-draft/attachments/sources.ts` と `sources.test.ts`, `apps/web/src/features/reply-draft/{service,record}.ts` と各 `*.test.ts`, `apps/web/src/app/reply/actions.ts` | 1 |
+| 5 | #61 | 返信画面と E2E: 「＋参考資料を追加」、貼り付け・ファイルの追加、一覧（種類・名前・外す・理由）、ソースの印とページ番号、次の返信で消す | `apps/web/src/app/reply/**`（`actions.ts` を除く）, `tests/e2e/reply-attachments.spec.ts` | 2・3・4 |
 
-- 1 は #37 のマージ後に始める（#33〜#37 が並列に触っている reply-draft のファイルに型を足すため）。
+- 1 は #37 と、#30・#29 の基盤（#47・#53）のマージ後に始める（#33〜#37 が並列に触っている reply-draft のファイルに型を足すため）。
 - 2〜4 は 1 のマージ後に並列に渡す。5 は 2・3・4 のマージ後。
 - `pnpm-lock.yaml` と `apps/web/prisma/**` を触るのは 1 だけ。2〜5 は依存を足さない。足す必要が出たら止まって聞く。
 - 基盤の PR は #30 → #29 → #28 の順にマージする（下の「決めたこと」の 7）。1 は #30・#29 の基盤のマージ後に、それを取り込んでマイグレーションを作る。
