@@ -1,0 +1,13 @@
+# 手元から HCP Terraform に plan をアップロードするときに除外する（infra/README.md）
+.git/
+node_modules/
+**/node_modules/
+.env
+.env.*
+**/.env
+**/.env.*
+.next/
+**/.next/
+test-results/
+playwright-report/
+infra/.terraform/

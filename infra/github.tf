@@ -1,0 +1,95 @@
+# GitHub リポジトリの設定（bootstrap 3.2）。対象はこのリポジトリだけ。
+
+# 既存のリポジトリを state に取り込む。初回 apply 後は残しておいても何もしない。
+import {
+  to = github_repository.this
+  id = var.repository_name
+}
+
+resource "github_repository" "this" {
+  name        = var.repository_name
+  description = var.repository_description
+  visibility  = var.repository_visibility
+
+  has_issues   = true
+  has_projects = true
+  has_wiki     = true
+
+  # main へはスカッシュマージだけ。PR タイトルがそのままコミットメッセージになる（bootstrap 1.3）
+  allow_squash_merge          = true
+  allow_merge_commit          = false
+  allow_rebase_merge          = false
+  squash_merge_commit_title   = "PR_TITLE"
+  squash_merge_commit_message = "BLANK"
+  delete_branch_on_merge      = true
+  allow_update_branch         = true
+
+  # 秘密情報のコミットを検出し、push を止める（bootstrap 3.4）
+  security_and_analysis {
+    secret_scanning {
+      status = "enabled"
+    }
+    secret_scanning_push_protection {
+      status = "enabled"
+    }
+  }
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+# Dependabot alerts と security updates（bootstrap 3.3）
+resource "github_repository_vulnerability_alerts" "this" {
+  repository = github_repository.this.name
+  enabled    = true
+}
+
+resource "github_repository_dependabot_security_updates" "this" {
+  depends_on = [github_repository_vulnerability_alerts.this]
+
+  repository = github_repository.this.name
+  enabled    = true
+}
+
+# デフォルトブランチの保護。PR 経由の変更と必須 CI を求める（bootstrap 3.2）
+resource "github_repository_ruleset" "main" {
+  name        = "main"
+  repository  = github_repository.this.name
+  target      = "branch"
+  enforcement = "active"
+
+  conditions {
+    ref_name {
+      include = ["~DEFAULT_BRANCH"]
+      exclude = []
+    }
+  }
+
+  rules {
+    deletion         = true
+    non_fast_forward = true
+
+    pull_request {
+      allowed_merge_methods             = ["squash"]
+      required_approving_review_count   = 0
+      dismiss_stale_reviews_on_push     = true
+      require_last_push_approval        = false
+      required_review_thread_resolution = true
+    }
+
+    # ci.yml のジョブ名。integration_id 15368 は GitHub Actions
+    required_status_checks {
+      strict_required_status_checks_policy = true
+
+      required_check {
+        context        = "verify"
+        integration_id = 15368
+      }
+      required_check {
+        context        = "pr-title"
+        integration_id = 15368
+      }
+    }
+  }
+}
