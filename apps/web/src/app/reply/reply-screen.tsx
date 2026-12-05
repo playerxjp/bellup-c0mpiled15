@@ -10,6 +10,9 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@/components/ui/native-select";
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
+import { checkCanAdd, nextPasteName } from "@/features/reply-draft/attachments/add";
+import { ATTACHMENT_DEFAULT_KIND, ATTACHMENT_MESSAGES } from "@/features/reply-draft/attachments/schema";
+import type { AttachmentDraft, AttachmentInputPayload } from "@/features/reply-draft/attachments/types";
 import { shouldLoadClipboard } from "@/features/reply-draft/clipboard";
 import { detectKeyboardPlatform, isGenerateShortcut, type KeyboardPlatform } from "@/features/reply-draft/keyboard";
 import {
@@ -25,10 +28,25 @@ import type {
 } from "@/features/reply-draft/types";
 import { cn } from "@/lib/utils";
 import { generateReplyDraft, recordReplyCopy } from "./actions";
-import { COPIED_MESSAGE, COPY_FAILED_MESSAGE, FAILURE_MESSAGES, refLabel, SOURCE_KIND_LABELS } from "./messages";
+import {
+  AttachmentsPanel,
+  attachmentNameError,
+  countAttachments,
+  readAttachmentFile,
+  readyAttachmentInputs,
+} from "./attachments-panel";
+import {
+  ATTACHED_SOURCE_LABEL,
+  COPIED_MESSAGE,
+  COPY_FAILED_MESSAGE,
+  FAILURE_MESSAGES,
+  refLabel,
+  SOURCE_KIND_LABELS,
+  sourcePageLabel,
+} from "./messages";
 
 // 返信画面の本体（docs/designdoc/reply-draft.md の「画面」「デスクトップアプリと画面の取り決め」、
-// 仮の案件は docs/designdoc/provisional-reply.md の「画面」）。
+// 仮の案件は docs/designdoc/provisional-reply.md の「画面」、追加した参考資料は docs/designdoc/reply-attachments.md の「画面」）。
 // `window.bellup` があるときだけデスクトップの機能を使い、なければブラウザーとして動く。
 
 type Failure = keyof typeof FAILURE_MESSAGES;
@@ -58,6 +76,10 @@ export function ReplyScreen() {
   const [copyMessage, setCopyMessage] = useState<string | null>(null);
   const [selectedRef, setSelectedRef] = useState<number | null>(null);
   const [platform, setPlatform] = useState<KeyboardPlatform>("mac");
+  /** この返信で追加した資料（docs/designdoc/reply-attachments.md の「追加した資料は画面が持ち…」） */
+  const [attachments, setAttachments] = useState<AttachmentDraft[]>([]);
+  /** 次の返信で参考資料の欄（貼り付ける欄・理由）を作り直すためのキー */
+  const [attachmentsKey, setAttachmentsKey] = useState(0);
 
   const instructionRef = useRef<HTMLTextAreaElement>(null);
   const targetTextRef = useRef(targetText);
@@ -65,6 +87,12 @@ export function ReplyScreen() {
   /** bellup が最後にコピーした返信案。貼り戻したあと開き直しても、返信案が返信対象に入らないように */
   const lastCopiedRef = useRef<string | null>(null);
   const pendingRef = useRef(false);
+  /** この返信で貼り付けを追加した回数（外したものも数える）。「貼り付けた会話 N」の N に使う */
+  const pasteCountRef = useRef(0);
+  /** 画面の中だけで使う資料の id */
+  const nextAttachmentIdRef = useRef(1);
+  const attachmentsRef = useRef(attachments);
+  attachmentsRef.current = attachments;
 
   useEffect(() => {
     setPlatform(detectKeyboardPlatform(readPlatform()));
@@ -87,6 +115,10 @@ export function ReplyScreen() {
           setCopyText("");
           setCopyMessage(null);
           setSelectedRef(null);
+          // 新しい返信対象では、前の返信で追加した資料を出さない（同じ文のまま開き直したときは残す）
+          setAttachments([]);
+          setAttachmentsKey((key) => key + 1);
+          pasteCountRef.current = 0;
         }
       } catch (error) {
         console.error(error);
@@ -123,10 +155,71 @@ export function ReplyScreen() {
     recordReplyCopy({ replyDraftId, text, trigger }).catch((error: unknown) => console.error(error));
   }
 
+  function newAttachmentId(): string {
+    const id = nextAttachmentIdRef.current;
+    nextAttachmentIdRef.current += 1;
+    return String(id);
+  }
+
+  function addPastedAttachment(text: string) {
+    if (checkCanAdd(countAttachments(attachmentsRef.current)) !== null) return;
+    const name = nextPasteName(pasteCountRef.current);
+    pasteCountRef.current += 1;
+    const input: AttachmentInputPayload = {
+      method: "paste",
+      kind: ATTACHMENT_DEFAULT_KIND.paste,
+      name,
+      body: text,
+      pageOffsets: [],
+    };
+    setAttachments((current) => [...current, { id: newAttachmentId(), status: "ready", input }]);
+  }
+
+  async function addFileAttachment(file: File) {
+    if (checkCanAdd(countAttachments(attachmentsRef.current)) !== null) return;
+    const id = newAttachmentId();
+    setAttachments((current) => [...current, { id, status: "extracting", fileName: file.name }]);
+    let next: AttachmentDraft;
+    try {
+      const result = await readAttachmentFile(file);
+      next = result.ok
+        ? { id, status: "ready", input: result.input }
+        : { id, status: "failed", fileName: file.name, message: result.message };
+    } catch (error) {
+      console.error(error);
+      next = { id, status: "failed", fileName: file.name, message: ATTACHMENT_MESSAGES.unreadable };
+    }
+    // 読み取り中に次の返信に移ったり外したりしたら、その行はもうないので何もしない
+    setAttachments((current) => current.map((attachment) => (attachment.id === id ? next : attachment)));
+  }
+
+  function changeAttachment(id: string, patch: Partial<Pick<AttachmentInputPayload, "kind" | "name">>) {
+    setAttachments((current) =>
+      current.map((attachment) =>
+        attachment.id === id && attachment.status === "ready"
+          ? { ...attachment, input: { ...attachment.input, ...patch } }
+          : attachment,
+      ),
+    );
+  }
+
+  function removeAttachment(id: string) {
+    setAttachments((current) => current.filter((attachment) => attachment.id !== id));
+  }
+
   /** `projectId` は選び直したときだけ。`projectScope` は「案件を選び直す」が `contact`、「既存の案件を選ぶ」が `organization` */
   async function generate(projectId?: string, projectScope?: ProjectScope) {
     if (pendingRef.current) return;
-    const input = { targetText, instruction, ...(projectId ? { projectId, projectScope } : {}) };
+    // 名前が空の資料があれば、直すまで生成しない（理由は名前の欄の下に出ている）
+    if (attachments.some((attachment) => attachment.status === "ready" && attachmentNameError(attachment.input.name)))
+      return;
+    const input = {
+      targetText,
+      instruction,
+      ...(projectId ? { projectId, projectScope } : {}),
+      // 外していない（追加済みの）資料をすべて送る。読み取り中・追加できなかった行は送らない
+      attachments: readyAttachmentInputs(attachments),
+    };
     const parsed = generateReplyDraftInputSchema.safeParse(input);
     if (!parsed.success) {
       setFieldErrors(z.flattenError(parsed.error).fieldErrors as GenerateReplyDraftFieldErrors);
@@ -231,6 +324,16 @@ export function ReplyScreen() {
                 </p>
               )}
             </div>
+
+            <AttachmentsPanel
+              key={attachmentsKey}
+              attachments={attachments}
+              pending={pending}
+              onAddPaste={addPastedAttachment}
+              onAddFile={(file) => void addFileAttachment(file)}
+              onChange={changeAttachment}
+              onRemove={removeAttachment}
+            />
 
             <div>
               <Button type="submit" disabled={pending} className="w-full sm:w-auto">
@@ -406,10 +509,15 @@ function ReplyDraftResult({
                         selected && "border-primary bg-accent ring-2 ring-ring/50",
                       )}
                     >
-                      <div className="font-medium">
-                        {refLabel(source.ref)}{" "}
-                        {/* 返信対象・指示は種類の代わりに「返信対象」「返信の指示」と表示する */}
-                        {source.kind ? `${SOURCE_KIND_LABELS[source.kind]}・${source.name}` : source.name}
+                      <div className="flex flex-wrap items-center gap-2 font-medium">
+                        <span>
+                          {refLabel(source.ref)}{" "}
+                          {/* 返信対象・指示は種類の代わりに「返信対象」「返信の指示」と表示する */}
+                          {source.kind ? `${SOURCE_KIND_LABELS[source.kind]}・${source.name}` : source.name}
+                          {/* 追加した PDF からの引用は「名前・N ページ」 */}
+                          {source.attachment?.page != null && `・${sourcePageLabel(source.attachment.page)}`}
+                        </span>
+                        {source.attachment && <Badge variant="outline">{ATTACHED_SOURCE_LABEL}</Badge>}
                       </div>
                       <blockquote className="mt-2 border-l-2 pl-3 whitespace-pre-wrap text-muted-foreground">
                         {source.quote}
