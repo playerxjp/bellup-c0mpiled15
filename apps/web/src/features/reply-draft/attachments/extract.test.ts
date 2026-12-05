@@ -42,6 +42,19 @@ describe("extractFileText の PDF", () => {
     ).toBe(true);
   });
 
+  it("日本語のフォントを埋め込んでいない PDF（Adobe-Japan1 の定義済み CMap）も読み、pageOffsets が各ページの先頭を指す", async () => {
+    const result = await extract("cid-japanese.pdf");
+    if (!result.ok) throw new Error(result.reason);
+
+    expect(result.pageOffsets).toHaveLength(2);
+    const [first, second] = result.pageOffsets;
+    expect(first).toBe(0);
+    expect(result.body.slice(first, second)).toBe("第1条（目的）本契約は、B社チームへの試験導入の条件を定める。\n\n");
+    expect(result.body.slice(second)).toBe(
+      "第2条（期間）期間は、提供開始日から3か月間とする。\n第3条（料金）料金は月額100,000円（税別）とする。",
+    );
+  });
+
   it("拡張子が大文字でも読む", async () => {
     const result = await extract("契約書.PDF", fixture("契約書.pdf"));
     expect(result.ok && result.fileFormat).toBe("pdf");

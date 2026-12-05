@@ -5,9 +5,10 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "dev": "next dev",
-    "build": "prisma generate && next build",
-    "start": "next start"
+    "dev": "pnpm pdfjs:copy && next dev",
+    "build": "pnpm pdfjs:copy && prisma generate && next build",
+    "start": "next start",
+    "pdfjs:copy": "node -e \"const fs=require('node:fs'),path=require('node:path');const from=path.join(path.dirname(require.resolve('pdfjs-dist/package.json')),'cmaps');fs.rmSync('public/pdfjs-dist',{recursive:true,force:true});fs.cpSync(from,'public/pdfjs-dist/cmaps',{recursive:true})\""
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.17.0",
