@@ -46,7 +46,7 @@
 - **dmg を作る操作は「`apps/desktop/package.json` の版を上げる PR をマージする」こと。** 版を上げなければ、`apps/desktop` を直しても公開されない。版を上げずに同じタグを作り直すことはしない（ダウンロード済みの人と中身が食い違うため）。
 - **ランナーは `macos-latest`（Apple シリコン）。** electron-builder は 1 台で arm64 と x64 の両方を作れる。macOS ランナーの分数は Linux より多く消費するが、公開リポジトリでは無料の範囲に入る。PR では `apps/desktop/**` を変えたときだけ動く。
 - **公開のジョブだけに `contents: write` を与える。** PR のジョブは `contents: read`。fork の PR では書き込み権限を持たない。アクションはほかのワークフローと同じくコミット SHA で固定する。
-- **`BELLUP_URL` は GitHub の環境 `staging` の変数から読む**（`environment: { name: staging, deployment: false }`）。`infra/github_environments.tf` で `staging_domain` があるときだけ `https://<staging_domain>` を入れる。空なら `scripts/build.mjs --release` が止まるので、公開のジョブは失敗する。本番の Vercel プロジェクトができたら、`production` の環境と本番のドメインに切り替える（その PR で設計メモを直す）。
+- **`BELLUP_URL` は GitHub の環境 `staging` の変数から読む**（`environment: { name: staging, deployment: false }`）。`infra/github_environments.tf` で `staging_domain` があるときだけ `https://<staging_domain>` を入れる。空なら `scripts/build.mjs --release` が止まるので、公開のジョブは失敗する。本番の Vercel プロジェクトができたら、`production` の環境と本番のドメインに切り替える（その PR で設計メモを直す）。本番ができるまで staging を開くことは依頼者が決めた（「決めたこと」の 4）。
   - Preview の URL は Vercel Authentication で守られ、デプロイごとに変わるので使わない（reply-draft.md と同じ）。
   - staging の独自ドメインは `standard_protection` では守られない（`infra/vercel.tf` のコメント）。メンバーがデスクトップアプリから開けるのは、この独自ドメインか、将来の本番のドメイン。
 - **Release の本文**に、開く URL（`BELLUP_URL`）、コミット SHA、初回の開き方へのリンク（ダウンロードのページ）を書く。
@@ -102,11 +102,26 @@
   - 招待が無い・期限切れ・取り消し済み・使用済みなら「この招待は使えません。管理者にもう一度招待を頼んでください」。
 - アカウント作成の試行は、ログインと同じく 1 分 5 回までにする（`rateLimit.customRules` に `/sign-up/email` を足す、基盤のタスク）。
 
+### 招待のないアカウント作成を止める（依頼者の判断）
+
+管理画面で招待した人だけがアカウントを作れるようにする。基盤のタスク（#76）で行う。
+
+- **`/sign-up/email` に Better Auth の `hooks.before` を掛ける。** 本文のメールアドレス（前後の空白を除いて小文字）に、`status = 'pending'` で期限内（`expiresAt > now`）の `invitation` が 1 件もなければ、`APIError("FORBIDDEN", { code: "INVITATION_REQUIRED" })` で拒む。どの組織の招待でもよい（参加するのは `/invite/<id>` の受け入れで決まる）。判定は `apps/web/src/server/auth/sign-up-guard.ts` の `canSignUp(db, email, now)` にして Vitest で試す。
+- **アカウントを作れる入口は事実上 `/invite/<id>` だけになる。** `/api/auth/sign-up/email` を直接呼んでも、招待のあるメールアドレスでなければ作れない。招待のあるメールアドレスで直接作った場合も、招待を受け入れるまでどの組織にも所属しない（いまと同じく何も見られない）。
+- **フックはサーバーからの `auth.api.signUpEmail` にも効く**（Better Auth 1.7.29 の `api/dispatch.mjs` は `auth.api` の呼び出しでも `hooks.before` を通す）。そこで**シードはアカウント作成の API を使わず**、`(await auth.$context)` の `password.hash` と `internalAdapter.createUser`・`internalAdapter.linkAccount`（`providerId: "credential"`）で作る。Better Auth の `sign-up.mjs` と同じ作り方なので、ログインはこれまでどおり `/api/auth/sign-in/email` で通る。何度実行しても重複しない（メールアドレスで探してから作る）。既存の E2E（`auth.spec.ts`・`login.spec.ts`・`reply-draft.spec.ts` など）はシードのユーザーでログインするだけなので影響しない。
+- **試行の制限との関係**: 制限（1 分 5 回、IP ごと）はフックより前に数えるので、招待のない試行も 1 回に数える。E2E でアカウントを作るのは #76（拒否の確認 1 回）・#78（招待してから API で作る）・#80（画面で作る）で、spec ごとに 1〜2 回に抑える。Preview の E2E で 429 が出たら、制限を緩めずに止まって聞く。
+- `/invite/<id>` は `INVITATION_REQUIRED` を「この招待は使えません」と同じ文で出す（ページを開いたあとに取り消された場合）。
+
+選ばなかった案:
+
+- **`emailAndPassword.disableSignUp: true`**: 招待の受け入れでもアカウントを作れなくなる。招待のときに管理者がアカウントとパスワードを作る形になり、パスワードを人づてに渡すことになる。
+- **`databaseHooks.user.create.before` で止める**: ユーザーの行を作る直前に止められるが、どの入口からの作成かを区別できず、将来ほかのログイン方法（SSO など）を足すと同じ規則がかかる。入口の `/sign-up/email` に掛ける方が範囲がはっきりする。
+- **サーバーからの呼び出し（`request` が無い）だけ通す**: シードを変えずに済むが、Server Action から `auth.api.signUpEmail` を呼ぶと素通りになる。
+
 選ばなかった案:
 
 - **招待のメールを送る**（Resend など）: 送信サービスの契約・ドメインの設定・秘密の管理が要る。別の issue にする。
 - **招待のときに管理者がパスワードを決めてアカウントを作る**: パスワードを人づてに渡すことになる。
-- **招待のないアカウント作成を止める**（`disableSignUp` やフック）: いまも API からはアカウントを作れるが、組織に所属しなければ何も見られない。止めるとシード（`auth.api.signUpEmail`）の作り方も変える必要がある。「人が判断すべき点」に挙げる。
 
 ### 利用状況: `$queryRaw` の SQL で集計し、直近 7・30・90 日を選ぶ
 
@@ -272,6 +287,7 @@ model UsageReportView {
 ### シード
 
 - 役割の確認のため、`member@example.com`（名前「サンプル メンバー」、パスワードは `SEED_USER_PASSWORD`、サンプルチームの member）を足す。何度実行しても重複しない。
+- シードのユーザー（owner と member）は、アカウント作成の API ではなく Better Auth の `internalAdapter` で作る（上の「招待のないアカウント作成を止める」）。すでにあるユーザーは作り直さない。
 - `tests/e2e/smoke.spec.ts` の「サンプルチーム（メンバー 1 人）」は 2 人になるので、基盤のタスクで直す。
 - E2E のメンバー操作は、テストの中で招待から新しいユーザーを作って行い、シードの 2 人の役割は変えない。
 
@@ -284,6 +300,7 @@ model UsageReportView {
 | ダウンロードのページから最新の dmg を取得でき、初回の開き方が書いてある | Vitest: `features/desktop/release.test.ts`（タグの選び方・アセットの対応・失敗時）。E2E: `tests/e2e/download.spec.ts`（見出し・開き方の文・ナビゲーションから開ける）。実際の dmg の取得と Gatekeeper の確認は人が行う（下） |
 | main へのマージ（またはリリースの操作）で dmg が CI で作られ、配布場所に置かれる | `desktop-release.yml` の PR での実行（dmg が成果物にできる）。マージ後の初回の Release `desktop-v0.1.0` を人が確かめる |
 | owner/admin がメンバーを招待・役割変更・削除でき、最後の owner は外せない | Vitest: `features/admin/members.test.ts`（境界: owner が 1 人・2 人、admin が owner を操作、自分を外す）。E2E: `tests/e2e/admin-members.spec.ts`・`admin-invitations.spec.ts`・`invite.spec.ts` |
+| （依頼者の判断）招待した人だけがアカウントを作れる | Vitest: `server/auth/sign-up-guard.test.ts`（招待なし・期限切れ・取り消し済み・大文字のメールアドレス・期限内）。E2E: `tests/e2e/sign-up.spec.ts`（招待のないメールアドレスで `/api/auth/sign-up/email` が 403）、`invite.spec.ts`（招待からは作れる） |
 | 利用状況に、期間の作成数・コピー数・編集してからコピーした割合が出て、記録（reply_draft）の件数と合う | Vitest: `features/admin/usage.test.ts`（行の整形・割合・0 件）。E2E: `tests/e2e/admin-usage.spec.ts`（返信案を 1 件作って手直ししてコピーすると、作成数・コピー数・手直しの数が 1 ずつ増える） |
 | 画面は #66（shadcn/ui）の部品を使う | 各画面の PR のスクリーンショット（Preview、シードの架空データだけ）。インラインの `style` を使わない |
 
@@ -292,7 +309,7 @@ model UsageReportView {
 
 ### 人が行うこと
 
-- **`BELLUP_URL` の値を決めて設定する。** staging の独自ドメインを使うなら Terraform の変数 `staging_domain` を設定し、HCP Terraform で apply する（`infra/github_environments.tf` が GitHub の環境 `staging` に `BELLUP_URL` を入れる）。本番ができるまでの間、メンバーが staging のデータで使ってよいかも決める。
+- **`BELLUP_URL` を設定する。** 本番ができるまで staging を開く（依頼者の判断）。Terraform の変数 `staging_domain` を設定し、HCP Terraform で apply する（`infra/github_environments.tf` が GitHub の環境 `staging` に `BELLUP_URL` を入れる）。
 - **配布用のトークンは要らない**（`GITHUB_TOKEN` で足りる）。ただし、リポジトリの Settings → Actions → General の「Workflow permissions」で、ジョブが `permissions: contents: write` を宣言して使えることを確かめる。
 - **初回の Release（`desktop-v0.1.0`）を確かめる。** CI のタスクの PR をマージしたあと、Actions の `desktop-release` が成功し、Release に dmg 2 つと `SHA256SUMS.txt` があること。失敗したら `BELLUP_URL` を確かめて `workflow_dispatch` で再実行する。
 - **Gatekeeper での確認（実機の Mac）。** Apple シリコンの Mac（できれば macOS 15 以降と 14 以前の両方）と Intel の Mac で、ダウンロードのページから dmg を取り、ページの手順どおりに初回に開けること、⌘⇧B で返信画面が開くこと、ログインできること。ページの手順と違ったら、ダウンロードのページの文を直す issue を作る。
@@ -303,7 +320,7 @@ model UsageReportView {
 
 | 順 | Issue | 内容 | 触ってよい範囲 | 依存 |
 |---|---|---|---|---|
-| 1 | #76 | 基盤: 2 つの表のマイグレーション、シードの member、zod スキーマと境界の Vitest、`server/auth/context.ts`（権限の共通関数）と Vitest、アカウント作成の試行の制限、スモークテストの人数 | `apps/web/prisma/schema.prisma`, `apps/web/prisma/migrations/**`（新しいディレクトリ 1 つ）, `apps/web/prisma/seed.ts`, `apps/web/src/features/admin/{schema,types}.ts` と `schema.test.ts`, `apps/web/src/server/auth/context.ts` と `context.test.ts`, `apps/web/src/server/auth/index.ts`（`rateLimit.customRules` だけ）, `tests/e2e/smoke.spec.ts`（人数だけ） | なし |
+| 1 | #76 | 基盤: 2 つの表のマイグレーション、シードの member とシードのユーザーの作り方の変更、zod スキーマと境界の Vitest、`server/auth/context.ts`（権限の共通関数）と Vitest、招待のないアカウント作成を止めるフックと試行の制限、スモークテストの人数 | `apps/web/prisma/schema.prisma`, `apps/web/prisma/migrations/**`（新しいディレクトリ 1 つ）, `apps/web/prisma/seed.ts`, `apps/web/src/features/admin/{schema,types}.ts` と `schema.test.ts`, `apps/web/src/server/auth/{context,sign-up-guard}.ts` と各 `*.test.ts`, `apps/web/src/server/auth/index.ts`（`rateLimit.customRules` と `hooks.before` だけ）, `tests/e2e/smoke.spec.ts`（人数だけ）, `tests/e2e/sign-up.spec.ts`（新規） | なし |
 | 2 | #77 | メンバーの規則: `decideRoleChange`・`decideRemoval`・`allowedInviteRoles`、メンバー一覧の読み込み、Better Auth の拒否の読み替え | `apps/web/src/features/admin/members.ts` と `members.test.ts` | 1 |
 | 3 | #78 | メンバーとチームの画面と Server Action と E2E（`/admin/members`・`/admin/settings`） | `apps/web/src/app/(console)/admin/{members,settings}/**`, `tests/e2e/admin-members.spec.ts` | 1・2・#66 |
 | 4 | #79 | 招待の画面と Server Action と E2E（`/admin/invitations`） | `apps/web/src/app/(console)/admin/invitations/**`, `apps/web/src/features/admin/invitations.ts` と `invitations.test.ts`, `tests/e2e/admin-invitations.spec.ts` | 1・2・#66 |
@@ -318,6 +335,7 @@ model UsageReportView {
 - 1 だけが Prisma を触る。#28 の基盤（#57）もマイグレーションを作るので、後からマージする方がマイグレーションを作り直す。
 - 7 は `service.ts` を触るので、同じファイルを触る #56（仮の返信の画面）・#60（参考資料の生成）と同時に渡さない。先に渡した方のマージを待つ。
 - 10 は `apps/web/src/app/page.tsx` を触るので、#50（トップからのリンク）と同時に渡さない。
+- 1 のマージ後は、招待の無いメールアドレスではアカウントを作れない。E2E でアカウントを作る 3・5 は、先に API で招待を作る。アカウント作成は試行の制限（1 分 5 回、IP ごと）に数えるので、spec ごとに 1〜2 回に抑える。
 - 3・4・6・9 のページは `(console)/layout.tsx`（10）が無くても表示できる。10 が先にマージされていれば、共通のヘッダーが付く。
 - 3〜6・9・10 の E2E は、シードの owner（`SEED_USER_EMAIL`）と member（`member@example.com`）で API からログインする（`auth.spec.ts` と同じ）。member が各管理ページで 404 になることを、それぞれの spec で確かめる。
 - どの実装タスクも依存（`package.json`・`pnpm-lock.yaml`）を足さない。#66 の部品に無いもの（例: タブ、表）が要るときは、`src/components/ui/` に shadcn の公式のソースと同じ形で足してよいが、依存の追加が要るなら止まって聞く。
@@ -358,26 +376,25 @@ GROUP BY 1;
 
 ## 決めたこと
 
-依頼者が決めたのは中身・配布方法（まず署名なし）・権限（管理は owner と admin、ダウンロードは全メンバー）。次の細部は 2026-12-05 に推奨で仮決めした。人のレビューで変わったら、この節と該当する実装タスクを直す。
+依頼者が決めたのは中身・配布方法（まず署名なし）・権限（管理は owner と admin、ダウンロードは全メンバー）。次の細部は 2026-12-05 に推奨で仮決めした（4 と 15 は依頼者が決めた）。人のレビューで変わったら、この節と該当する実装タスクを直す。
 
 1. **配布場所は GitHub Releases**（タグ `desktop-v<版>`、Latest にしない、dmg 2 つと `SHA256SUMS.txt`）。理由: 公開リポジトリなので認証も費用も要らず、`GITHUB_TOKEN` だけで置ける。選ばなかった案: Vercel Blob（費用・トークン・公開 URL は守れない）、`public/` に置く（大きなバイナリをリポジトリとビルドに含める）。
 2. **dmg を作る操作は「`apps/desktop/package.json` の版を上げて main にマージ」**（`workflow_dispatch` でも同じ処理）。版のタグがすでにあれば何もしない。理由: 中身の変わらない版を増やさず、ダウンロード済みのものと同じ版で中身が食い違わないようにする。選ばなかった案: マージのたびに作る、タグの push で作る、Release Please に相乗りする。
 3. **CI は `desktop-release.yml` を新しく作り、`macos-latest` で arm64 と x64 を作る。** PR では作るだけ、main では公開まで。公開のジョブだけ `contents: write`。理由: dmg の段階の誤りは macOS で作らないと分からない。`ci.yml` の必須チェックには入れない（`apps/desktop` を変えない PR で待たせない）。
-4. **`BELLUP_URL` は GitHub の環境 `staging` の変数**（Terraform で `staging_domain` から入れる）。本番ができたら `production` に切り替える。理由: Preview は保護されていて URL も変わる。staging の独自ドメインはメンバーが開ける。選ばなかった案: リポジトリ全体の変数（環境ごとに分ける bootstrap 3.4 の方針から外れる）。
+4. **`BELLUP_URL` は GitHub の環境 `staging` の変数**（Terraform で `staging_domain` から入れる）。本番ができるまで staging を開くことは、2026-12-05 に依頼者が決めた（メンバーは本番ができるまで staging のデータで使う）。本番ができたら `production` に切り替える。理由: Preview は保護されていて URL も変わる。staging の独自ドメインはメンバーが開ける。選ばなかった案: リポジトリ全体の変数（環境ごとに分ける bootstrap 3.4 の方針から外れる）。
 5. **ナビゲーションは `AppHeader` を各レイアウトに置き、`/reply`・`/login`・`/invite/<id>` には置かない。** 項目は「クライアント」（#50〜#52 の画面の呼び名に合わせ、issue の「取引先」と同じもの）・「ダウンロード」・「管理」（owner・admin のみ）。理由: `/reply` はデスクトップアプリの小さなウィンドウで、別のページに移ると次のショートカットで返信画面が出なくなる。選ばなかった案: すべてを 1 つのルートグループに移す（#50・#51 と衝突）。
 6. **トップはログインしていればダッシュボード**（入口のカード）。ログインしていなければいまのトップに「ログイン」を足す。理由: 既存のスモークテストと開発用のチーム一覧を残す。選ばなかった案: 未ログインは `/login` に移す（開発用の一覧が見られなくなる）。
 7. **管理の中は `/admin/members`・`/admin/invitations`・`/admin/settings`・`/admin/usage` のタブ。** 理由: 実装タスクごとにディレクトリを分けて並列に渡せる。選ばなかった案: メンバーと招待を 1 ページにする（同じファイルを 2 つのタスクが触る）。
 8. **権限は `server/auth/context.ts` の共通関数で毎回 DB の役割を確かめ、管理のページは member に 404。** メンバーの操作は Better Auth の organization の API を通し、同じ規則を `features/admin/members.ts` でも確かめて理由を返す。理由: Better Auth 1.7.29 が owner の保護と最後の owner の保護をすでに持っているので、API を直接呼ばれても規則が効く。選ばなかった案: Prisma で `member` を直接書き換える（Better Auth の規則とフックを通らない）、403 の画面（AGENTS.md の `notFound()` の約束と違う）。
 9. **自分自身は外せない。自分の役割は下げられる**（最後の owner でなければ、確認のダイアログ付き）。理由: 退会は対象外で、外すと戻せない。
 10. **招待はメールを送らず、リンクを画面に出して管理者が渡す。** 招待できる役割は admin・member（owner は owner だけ）。期限は 48 時間。理由: メールの送信の仕組みが無い。選ばなかった案: 送信サービスを入れる（別の issue）、管理者がパスワードを決める。
-11. **招待を受けるページでアカウントを作れる**（メールアドレスは招待のもので固定）。アカウント作成の試行は 1 分 5 回まで。理由: 新しいメンバーが開発者の手を借りずに使い始められる（#71 の成功指標）。招待のないアカウント作成はいまのまま止めない（「人が判断すべき点」）。
+11. **招待を受けるページでアカウントを作れる**（メールアドレスは招待のもので固定）。アカウント作成の試行は 1 分 5 回まで。理由: 新しいメンバーが開発者の手を借りずに使い始められる（#71 の成功指標）。
+15. **招待のないアカウント作成を止める**（2026-12-05 に依頼者が決めた）。`/sign-up/email` の `hooks.before` で、保留中で期限内の招待があるメールアドレスだけを通す。シードは `internalAdapter` でユーザーを作る。理由と選ばなかった案は「招待のないアカウント作成を止める」の節。
 12. **利用状況は `$queryRaw` の SQL で集計し、期間は直近 7・30・90 日（既定 30）、日本時間。** 「コピー数」はボタンでコピーした返信案の数、「手直し」はコピーした文が生成した文と違うもの。コピーは返信案が作られた期間で数える。理由: reply-draft.md の成功指標と同じ定義にし、分母と分子をそろえる。選ばなかった案: Prisma Client だけ（全件を読む）、TypedSQL（生成に DB が要る）、自由な日付（最初は不要）。
 13. **マイグレーションが要る**: `reply_draft_failure`（生成の失敗）と `usage_report_view`（利用状況を見た記録）を足す。理由: 失敗はいま記録されておらず、成功指標「週 1 回見る」も記録が無いと測れない。失敗として数えるのは `generation_failed` だけ。選ばなかった案: ログ（Vercel の保存は 1 日で、集計できない）、`reply_draft` に失敗の行を入れる（必須の列が多く、既存の集計が変わる）。
 14. **ダウンロードのページは GitHub の API を認証なしで呼び、10 分キャッシュする。** Mac の種類は自動で判定せず、2 つのボタンと確かめ方を出す。理由: ブラウザーから Apple シリコンと Intel を確実には区別できない。
 
 ### 人が判断すべき点
 
-- `BELLUP_URL` を staging の独自ドメインにしてよいか（本番ができるまで、メンバーが staging のデータで使うことになる）。
-- 招待のないアカウント作成（`/api/auth/sign-up/email`）を止めるか。いまは誰でも作れるが、組織に所属しなければ何も見られない。
 - 「開発元を確認できない」を許可する手順をメンバーに案内してよいか。
 - リポジトリを非公開にする予定があるか（あるなら配布場所を見直す）。
