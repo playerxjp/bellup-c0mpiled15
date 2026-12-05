@@ -18,7 +18,7 @@
 `.github/workflows/ci.yml` が全 PR で次を実行する。手元で同じことを再現するには、空の PostgreSQL を用意して同じ環境変数を渡す。
 
 - `pr-title`: PR タイトルを commitlint で検査する（タイトル編集でも再実行）
-- `designdoc`: PR 本文が `docs/designdoc/<feature>.md` を挙げていて `apps/` を変えているなら、その設計メモも PR で変えているか確かめる（本文の編集でも再実行）
+- `designdoc`: PR 本文の「- 設計メモ:」の行が `docs/designdoc/<feature>.md` を挙げていて `apps/` を変えているなら、その設計メモも PR で変えているか確かめる（本文の編集でも再実行）
 - `verify`: `pnpm verify` のあと、空の DB に `prisma migrate deploy` を適用し、`prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code` でマイグレーションの作り忘れを検出する
 - CI の環境変数: `DATABASE_URL`・`DATABASE_URL_UNPOOLED`（サービスコンテナの PostgreSQL）、`BETTER_AUTH_SECRET`（CI 専用のダミー値）、`BETTER_AUTH_URL`
 
@@ -62,7 +62,7 @@ bypass シークレット、テストユーザーのパスワード、DB の接�
 - Issue には利用者、解決したい課題、受け入れ条件、今回の対象外、成功指標（集計 SQL）を書く（`.github/ISSUE_TEMPLATE/feature.yml`）。
 - 画面・API・DB をまたぐ変更や、後から変えにくい判断がある場合は、実装の前に `docs/designdoc/<feature>.md`（`_template.md` をコピー）で方針を決め、Issue からリンクする。文言修正など受け入れ条件だけで実装方法が明らかな変更は Issue だけで進める。
 - 実装中に Issue や設計メモの前提が変わったら担当者に確認し、同じ PR で設計メモを更新する。変えた点は PR 本文の「設計メモから変えた点」にも書く。
-- 実装する PR では、設計メモの「状態」を「実装済み」に、「実装」をその PR 番号にする。PR 本文が設計メモを挙げていて `apps/` を変えているのに設計メモを変えていなければ、CI の `designdoc` が失敗する。
+- 実装する PR では、設計メモの「状態」を「実装済み」に、「実装」をその PR 番号にする。PR 本文の「- 設計メモ:」の行が設計メモを挙げていて `apps/` を変えているのに設計メモを変えていなければ、CI の `designdoc` が失敗する。
 - PR には実行できたテストと、残った確認事項を書く。
 
 ## 権限の範囲
