@@ -5,11 +5,13 @@ import type { Db } from "./types";
 const record: ReplyDraftRecord = {
   organizationId: "org-sample",
   userId: "user-1",
+  matchStatus: "matched",
   contactId: "contact-sato",
   projectId: "project-pilot",
   clientName: "B社",
   contactName: "佐藤 一郎",
   contactTitle: "情報システム担当者",
+  contactInferred: false,
   projectName: "B社・パイロット導入",
   projectSummary: "B社チームへの自社SaaSの試験導入",
   targetText: "開始日と研修について教えてください。",
@@ -20,9 +22,12 @@ const record: ReplyDraftRecord = {
     { text: "よろしくお願いいたします。", refs: [] },
   ],
   generatedText: "12月14日にご提供予定です。初回トレーニング1回を含みます。よろしくお願いいたします。",
+  knownItems: null,
+  pendingItems: null,
   sources: [
     {
       ref: 1,
+      origin: "source",
       sourceId: "source-chat",
       kind: "internal_chat",
       name: "社内Slack・B社パイロット",
@@ -30,6 +35,7 @@ const record: ReplyDraftRecord = {
     },
     {
       ref: 2,
+      origin: "source",
       sourceId: "source-contract",
       kind: "contract",
       name: "締結済み契約書・B社パイロット",
