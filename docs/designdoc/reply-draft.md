@@ -2,7 +2,7 @@
 
 - Issue: #24
 - 状態: 決定
-- 実装: #38（基盤）、#39（照合と記録）、#40（ログイン画面）、#46（デスクトップアプリ）
+- 実装: #38（基盤）、#39（照合と記録）、#40（ログイン画面）、#43（AI の生成と引用の検証）、#46（デスクトップアプリ）
 
 ## 背景と目的
 
@@ -86,7 +86,7 @@
     - 日付・金額・条件は資料にある場合だけ根拠を付けて書き、なければ「確認中」と書く
     - 社内向けの予定（社内検証など）は顧客に伝えない
     - 指示を優先する（例「日程は確認中と伝えて」では日付を確定させない）
-  - 拒否（`stop_reason: "refusal"`）は生成の失敗として扱う。server-side fallback を使うかは、SDK の対応を確かめて実装タスク 3 で決める。
+  - 拒否（`stop_reason: "refusal"`）は生成の失敗として扱う。server-side fallback は使わない（実装タスク 3 で決定）。SDK では beta の `client.beta.messages` でしか渡せず、別のモデルで作り直す分だけ 30 秒を超えやすいため。
 - **送る資料の量の上限。** 1 回の生成で送る資料の本文は合計 100,000 文字まで。超えたら AI を呼ばず「参照する資料が多すぎます」と表示する。1 案件あたりの資料の件数・文字数の上限は #25 の登録で決める。
 
 選ばなかった案:
@@ -211,7 +211,7 @@ Server Action `recordReplyCopy(input)`
 | `match.ts` | `findMatchedContact(text, contacts)`（純粋な関数、一致しなければ `null`）、`loadMatchCandidates(db, organizationId, text): Promise<MatchCandidates \| null>`（相手がいない・案件がなければ `null`） |
 | `clipboard.ts` | `shouldLoadClipboard({ clipboard, currentTarget, lastCopied }): boolean` |
 | `record.ts` | `saveReplyDraft(db, record): Promise<{ id }>`、`recordReplyCopy(db, organizationId, input): Promise<"recorded" \| "not_found">` |
-| `ai.ts` | `createReplyGenerator({ useStub })`、`ReplyGenerator` 型（`generate(input)` は失敗を例外でなく `{ ok: false, reason }` で返す）、モデル・effort・タイムアウトの定数 |
+| `ai.ts` | `createReplyGenerator({ useStub })`、`ReplyGenerator` 型（`generate(input)` は失敗を例外でなく `{ ok: false, reason }` で返す）、モデル・effort・タイムアウトの定数。#34 で追加: `generateCheckedReply(generator, input)`（生成と `validateModelOutput` を続けて呼び、どの失敗も `generation_failed` にする）、`createClaudeReplyGenerator(getClient)`（偽のクライアントで試すため） |
 | `prompt.ts` | `buildReplyPrompt(input): { system, user }`、`ReplyPromptInput` 型 |
 | `citations.ts` | `validateModelOutput(output, candidates)`（`{ ok: true, project }` か `{ ok: false, reason }`）、`numberCitations(output, sources)`、`toPlainText(segments)` |
 | `stub.ts` | `shouldUseAiStub({ vercelEnv, stubCookie })`、`createStubOutput(input)`（`__fail__` は `null`）、Cookie 名 `AI_STUB_COOKIE` |
