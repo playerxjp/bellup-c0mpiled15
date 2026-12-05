@@ -13,6 +13,14 @@
 
 環境変数の名前とサンプル値は `.env.example` にある。ローカルでは `apps/web/.env` にコピーして使う。
 
+## CI
+
+`.github/workflows/ci.yml` が全 PR で次を実行する。手元で同じことを再現するには、空の PostgreSQL を用意して同じ環境変数を渡す。
+
+- `pr-title`: PR タイトルを commitlint で検査する（タイトル編集でも再実行）
+- `verify`: `pnpm verify` のあと、空の DB に `prisma migrate deploy` を適用し、`prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code` でマイグレーションの作り忘れを検出する
+- CI の環境変数: `DATABASE_URL`・`DATABASE_URL_UNPOOLED`（サービスコンテナの PostgreSQL）、`BETTER_AUTH_SECRET`（CI 専用のダミー値）、`BETTER_AUTH_URL`
+
 ## 構成
 
 - `apps/web/src/app/` 画面と API の入口
