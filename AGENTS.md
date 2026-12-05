@@ -29,6 +29,7 @@
 - `apps/web/src/server/auth/` Better Auth の設定と権限確認（`requireSession`・`requireMembership`）
 - `apps/web/prisma/` スキーマ、マイグレーション、シード
 - `tests/e2e/` Playwright
+- `infra/` GitHub・Vercel・Neon の Terraform（手元から apply しない。手順は `infra/README.md`）
 
 ## 変更時の約束
 

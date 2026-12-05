@@ -63,3 +63,16 @@ jobs:
       - name: detect missing migrations
         working-directory: apps/web
         run: mise exec -- pnpm exec prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
+
+  # Terraform の書式と構文を検査する。plan と apply は HCP Terraform が担う（bootstrap 3.1）
+  infra:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - run: mise exec -- terraform fmt -check -recursive
+      - run: mise exec -- terraform init -backend=false -lockfile=readonly
+      - run: mise exec -- terraform validate
