@@ -3,10 +3,13 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { loginMessages } from "@/features/login/messages";
+import { useMessages } from "@/i18n/client";
 import { authClient } from "./auth-client";
 
 export function LogoutButton() {
   const router = useRouter();
+  const t = useMessages(loginMessages);
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -26,11 +29,11 @@ export function LogoutButton() {
   return (
     <>
       <Button type="button" variant="outline" size="sm" onClick={onClick} disabled={pending}>
-        ログアウト
+        {t.logout}
       </Button>
       {failed && (
         <p role="alert" className="text-sm text-destructive">
-          ログアウトできませんでした。もう一度お試しください
+          {t.logoutFailed}
         </p>
       )}
     </>
