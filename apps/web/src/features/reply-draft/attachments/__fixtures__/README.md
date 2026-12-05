@@ -5,6 +5,7 @@
 | ファイル | 中身 | 期待する結果 |
 |---|---|---|
 | `契約書.pdf` | 3 ページの PDF。各ページに B社の契約書（シードの「締結済み契約書・B社パイロット」）の条文を 1〜2 行。3 ページ目に「初回トレーニング1回を含む。」 | 本文と、3 件の `pageOffsets` |
+| `cid-japanese.pdf` | 2 ページの PDF。日本語のフォントを埋め込まず、定義済みの CMap（`UniJIS-UCS2-H`、Adobe-Japan1）で書いたもの。`ToUnicode` もない（#97） | 本文と、2 件の `pageOffsets`（pdf.js に同梱の CMap で読む） |
 | `no-text.pdf` | 線と四角だけを描いた 1 ページの PDF（文字の層のない、スキャンした PDF の代わり） | `unreadable` |
 | `password.pdf` | `契約書.pdf` をパスワード（`secret`）で暗号化したもの | `unreadable` |
 | `broken.pdf` | PDF のヘッダーと書きかけのオブジェクトだけ（本体と相互参照表がない） | `unreadable` |
@@ -142,4 +143,36 @@ chat = "山本: 12/10は社内検証、12/14にB社へ提供予定。\n鈴木: �
 (out / "chat-bom.txt").write_bytes(b"\xef\xbb\xbf" + chat.encode("utf-8"))
 (out / "shift_jis.txt").write_bytes(chat.encode("shift_jis"))
 (out / "notes.md").write_bytes("# B社パイロット\n\n- 12/14にB社へ提供予定\n- 初回トレーニング1回を含む\n".encode("utf-8"))
+```
+
+### `cid-japanese.pdf`（#97）
+
+フォントのファイルは要らない。reportlab の定義済みの日本語フォント（`HeiseiMin-W3`）は、フォントを埋め込まず、`ToUnicode` も書かない（ビューアーと pdf.js が定義済みの CMap で文字を決める）。下のスクリプトを `make_cid_fixture.py` として保存し、このディレクトリを出力先にして実行する。何度実行しても同じバイト列になる。
+
+```sh
+python3 make_cid_fixture.py .
+```
+
+```python
+import sys
+from pathlib import Path
+
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.cidfonts import UnicodeCIDFont
+from reportlab.pdfgen import canvas
+
+out = Path(sys.argv[1])
+pdfmetrics.registerFont(UnicodeCIDFont("HeiseiMin-W3"))
+c = canvas.Canvas(str(out / "cid-japanese.pdf"), invariant=1, pageCompression=1)
+for lines in [
+    ["第1条（目的）本契約は、B社チームへの試験導入の条件を定める。"],
+    ["第2条（期間）期間は、提供開始日から3か月間とする。", "第3条（料金）料金は月額100,000円（税別）とする。"],
+]:
+    c.setFont("HeiseiMin-W3", 10)
+    y = 800
+    for line in lines:
+        c.drawString(40, y, line)
+        y -= 16
+    c.showPage()
+c.save()
 ```

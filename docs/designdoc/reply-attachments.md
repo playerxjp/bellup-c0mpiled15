@@ -21,6 +21,10 @@
   - 画面はデスクトップアプリ（Electron の `BrowserWindow`）でもブラウザーでも同じコードで動く（reply-draft.md「デスクトップアプリと画面の取り決め」）。デスクトップアプリに読み取りを持たせると、E2E をブラウザーで確かめられず、シェルも薄くなくなる。
 - 取り出しに使う仕組み:
   - .pdf: `pdfjs-dist`（Mozilla の pdf.js）。ページごとに `getTextContent()` で取り出す。パスワード付き（`PasswordException`）・壊れたファイル（読み込みの例外）は「文字を読み取れません」
+    - 日本語のフォントを埋め込んでいない PDF（Adobe-Japan1 などの定義済み CMap を使うもの）は、pdfjs-dist に同梱の `cmaps/` で文字を Unicode にする（#97）。`getDocument` に `cMapUrl`・`cMapPacked: true` を渡す
+      - ブラウザー: `apps/web/package.json` の `pdfjs:copy` が、`pnpm dev`・`pnpm build` の前にインストールされた pdfjs-dist の `cmaps/` を `public/pdfjs-dist/cmaps/` に写し（Git には入れない）、同じオリジンから `fetch` で読む（CSP の `connect-src 'self'` に収まる）。版は手で固定せず、いつも pdf.js 本体と一致する
+      - Node（Vitest）: インストールされた pdfjs-dist の `cmaps/` を直接読む
+      - `standard_fonts` は渡さない（文字を取り出すだけで、日本語の CMap には要らない）
   - .docx: `mammoth` の `extractRawText`。壊れたファイル（zip でない、`word/document.xml` がない）は「文字を読み取れません」
   - .txt・.md: `TextDecoder("utf-8", { fatal: true })`。先頭の BOM は除く。UTF-8 として読めなければ「文字を読み取れません」（Shift_JIS は読まない。末尾「決めたこと」の 4）
   - 取り出しのライブラリは、ファイルを選んだときに動的 `import()` で読み込み、返信画面の最初の表示を重くしない。
@@ -31,7 +35,6 @@
     - 文字のない（空白だけの）ページが先頭にあるときは、ページ番号がずれないよう、そのページの区切り（`\n\n`）を本文の先頭に残してそのページの位置にする（全体の前後の空白を除く規則の例外）。末尾の文字のないページは本文にも `pageOffsets` にも含めない（どちらも `pageOffsets` が「先頭は 0、狭義の増加、本文の長さ未満」を満たすため。#58）
     - `pageOffsets` が 2,000 件を超える PDF は「本文が長すぎます」にする（ページの区切りだけで 4,000 文字を超え、本文の上限にほぼ当たる。#58）
   - 整えたあと空なら「文字を読み取れません」（スキャンした PDF は文字の層がないのでここに当たる）
-    - pdf.js に `cMapUrl` を渡さないので、埋め込まれていない日本語フォント（Adobe-Japan1 の定義済み CMap）で書かれた PDF もここに当たる（#58）
   - 文字数は reply-draft.md と同じく JavaScript の文字列長で数える
 - 確かめる順番: 件数 → 形式 → 大きさ → 読み取り → 本文の長さ。最初に当たった理由だけを出す。
 - 画面での確認は使いやすさのためで、権限や上限の代わりにはしない。サーバーでも同じ上限を zod で確かめ直す（下の「API」）。形式と大きさは画面の申告をそのまま記録する（ファイル自体は受け取らないので確かめられない。利用者が自分で貼り付けられる文を超える力は与えないので、申告で足りる）。
@@ -249,6 +252,7 @@ model ReplyDraftSource {
 | 3 | #59 | AI: プロンプトの「この返信で追加した資料」の節と指示、スタブ、確認用スクリプト | `apps/web/src/features/reply-draft/{prompt,stub}.ts` と各 `*.test.ts`, `apps/web/scripts/check-reply-attachments.ts` | 1 |
 | 4 | #60 | 生成と記録: 追加した資料の id・検証への並べ方・ページ番号・印、`createReplyDraft` と `saveReplyDraft` の拡張、Server Action の入力 | `apps/web/src/features/reply-draft/attachments/sources.ts` と `sources.test.ts`, `apps/web/src/features/reply-draft/{service,record}.ts` と各 `*.test.ts`, `apps/web/src/app/reply/actions.ts` | 1 |
 | 5 | #61 | 返信画面と E2E: 「＋参考資料を追加」、貼り付け・ファイルの追加、一覧（種類・名前・外す・理由）、ソースの印とページ番号、次の返信で消す | `apps/web/src/app/reply/**`（`actions.ts` を除く）, `tests/e2e/reply-attachments.spec.ts` | 2・3・4 |
+| 6 | #97 | 日本語のフォントを埋め込んでいない PDF の読み取り: pdf.js に同梱の CMap を配り、`cMapUrl` を渡す（#58 の後に分けた） | `attachments/extract.ts` と `extract.test.ts`, `attachments/__fixtures__/**`, `apps/web/package.json` の scripts, `apps/web/next.config.ts`, `.gitignore` | 2・5 |
 
 - 1 は #37 と、#30・#29 の基盤（#47・#53）のマージ後に始める（#33〜#37 が並列に触っている reply-draft のファイルに型を足すため）。
 - 2〜4 は 1 のマージ後に並列に渡す。5 は 2・3・4 のマージ後。
