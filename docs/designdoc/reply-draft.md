@@ -434,12 +434,12 @@ model ReplyDraftCopy {
 
 | 順 | Issue | 内容 | 触ってよい範囲 | 依存 |
 |---|---|---|---|---|
-| 1 | # | 基盤: Prisma スキーマとマイグレーション、シード、zod スキーマと境界の Vitest、型と関数シグネチャ（中身は `throw new Error("not implemented")`）、依存の追加（`zod`・`@anthropic-ai/sdk`）、`.env.example` に `ANTHROPIC_API_KEY` | `apps/web/prisma/**`, `apps/web/src/features/reply-draft/{schema,types,bridge}.ts` と `schema.test.ts`, 2・3・6 の各ファイルのシグネチャだけ, `apps/web/package.json`, `pnpm-lock.yaml`, `.env.example` | なし |
-| 2 | # | 照合と記録: 組織の決定、相手の照合、候補の読み込み、クリップボードの判定、記録の保存とコピーの記録 | `apps/web/src/features/reply-draft/{organization,match,clipboard,record}.ts` と各 `*.test.ts` | 1 |
-| 3 | # | AI の生成と引用の検証: プロンプト、Claude API の呼び出し、スタブ、出力の検証と番号付け、確認用スクリプト | `apps/web/src/features/reply-draft/{ai,prompt,citations,stub}.ts` と各 `*.test.ts`, `apps/web/scripts/check-reply-draft.ts` | 1 |
-| 4 | # | ログイン画面: `/login`、ログアウト、`next` の検証、未ログインの案内 | `apps/web/src/app/login/**`, `apps/web/src/features/login/**`, `tests/e2e/login.spec.ts` | 1 |
-| 5 | # | デスクトップアプリ: Electron のシェル、ショートカット、preload、トレイ、ビルド | `apps/desktop/**`, ルートの `package.json`（scripts）, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `vitest.config.ts`, `.github/workflows/ci.yml`（Electron のバイナリ取得を止める環境変数だけ） | 1 |
-| 6 | # | 返信画面と Server Action と E2E: `/reply`、`generateReplyDraft`・`recordReplyCopy`、`service.ts`・`keyboard.ts`、B社の例の E2E | `apps/web/src/app/reply/**`, `apps/web/src/features/reply-draft/{service,keyboard}.ts` と各 `*.test.ts`, `tests/e2e/reply-draft.spec.ts` | 1・2・3 |
+| 1 | #32 | 基盤: Prisma スキーマとマイグレーション、シード、zod スキーマと境界の Vitest、型と関数シグネチャ（中身は `throw new Error("not implemented")`）、依存の追加（`zod`・`@anthropic-ai/sdk`）、`.env.example` に `ANTHROPIC_API_KEY` | `apps/web/prisma/**`, `apps/web/src/features/reply-draft/{schema,types,bridge}.ts` と `schema.test.ts`, 2・3・6 の各ファイルのシグネチャだけ, `apps/web/package.json`, `pnpm-lock.yaml`, `.env.example` | なし |
+| 2 | #33 | 照合と記録: 組織の決定、相手の照合、候補の読み込み、クリップボードの判定、記録の保存とコピーの記録 | `apps/web/src/features/reply-draft/{organization,match,clipboard,record}.ts` と各 `*.test.ts` | 1 |
+| 3 | #34 | AI の生成と引用の検証: プロンプト、Claude API の呼び出し、スタブ、出力の検証と番号付け、確認用スクリプト | `apps/web/src/features/reply-draft/{ai,prompt,citations,stub}.ts` と各 `*.test.ts`, `apps/web/scripts/check-reply-draft.ts` | 1 |
+| 4 | #35 | ログイン画面: `/login`、ログアウト、`next` の検証、未ログインの案内 | `apps/web/src/app/login/**`, `apps/web/src/features/login/**`, `tests/e2e/login.spec.ts` | 1 |
+| 5 | #36 | デスクトップアプリ: Electron のシェル、ショートカット、preload、トレイ、ビルド | `apps/desktop/**`, ルートの `package.json`（scripts）, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `vitest.config.ts`, `.github/workflows/ci.yml`（Electron のバイナリ取得を止める環境変数だけ） | 1 |
+| 6 | #37 | 返信画面と Server Action と E2E: `/reply`、`generateReplyDraft`・`recordReplyCopy`、`service.ts`・`keyboard.ts`、B社の例の E2E | `apps/web/src/app/reply/**`, `apps/web/src/features/reply-draft/{service,keyboard}.ts` と各 `*.test.ts`, `tests/e2e/reply-draft.spec.ts` | 1・2・3 |
 
 - 2〜5 は 1 のマージ後に並列に渡す。6 は 2・3 のマージ後。
 - 6 の E2E は API でログインする（既存の `auth.spec.ts` と同じ）ので、4 を待たない。未ログインの確認は「`/login` に移る」ことだけを見る。
