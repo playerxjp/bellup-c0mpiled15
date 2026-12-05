@@ -1,11 +1,10 @@
 import { expect, type Page, test } from "@playwright/test";
-import { SEED_SESSION_FILE } from "./seed-session";
+import { SEED_MEMBER_SESSION_FILE, SEED_SESSION_FILE } from "./seed-session";
 
 // デスクトップアプリのダウンロードのページ（docs/designdoc/admin-console.md の「画面」の /download、issue #84）。
 // 版番号とリンクは配布があるかどうかで変わるので、「ダウンロード」のリンクか「まだ配布していません」のどちらかを確かめる。
-// ログインは auth.setup.ts が保存したシードのユーザーのセッションを使い回す（試行は IP ごとに 1 分 5 回まで。
-// member で別にログインすると Preview の E2E 全体で上限を超えるため）。役割を問わず開けることは
-// server/auth/context.test.ts の requireMemberPage で確かめている。
+// ログインは auth.setup.ts が保存したシードの owner と member のセッションを使い回す（試行は IP ごとに 1 分 5 回まで）。
+// 役割を問わず開けることを、owner と member の両方で確かめる（server/auth/context.test.ts の requireMemberPage も参照）。
 
 const password = process.env.SEED_USER_PASSWORD;
 
@@ -45,12 +44,19 @@ test("未ログインで /download を開くと /login?next=/download に移る"
   await expect(page).toHaveURL(/\/login\?next=(%2F|\/)download$/);
 });
 
-test.describe("シードのユーザー", () => {
-  test.use({ storageState: SEED_SESSION_FILE });
+for (const { role, storageState } of [
+  { role: "owner", storageState: SEED_SESSION_FILE },
+  { role: "member", storageState: SEED_MEMBER_SESSION_FILE },
+]) {
+  test.describe(`シードの ${role}`, () => {
+    test.use({ storageState });
 
-  test("/download に見出し・初回の開き方・⌘⇧B の説明・配布の状態が出て、/reply へのリンクが無い", async ({ page }) => {
-    test.skip(!password, "SEED_USER_PASSWORD が未設定");
-    await page.goto("/download");
-    await expectDownloadPage(page);
+    test("/download に見出し・初回の開き方・⌘⇧B の説明・配布の状態が出て、/reply へのリンクが無い", async ({
+      page,
+    }) => {
+      test.skip(!password, "SEED_USER_PASSWORD が未設定");
+      await page.goto("/download");
+      await expectDownloadPage(page);
+    });
   });
-});
+}

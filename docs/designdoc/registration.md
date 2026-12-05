@@ -308,7 +308,7 @@ model User {
 - 未ログインの E2E は「`/login?next=...` に移る」ことだけを見るので、`/login` の画面（#35）は待たない。
 - 1 だけが Prisma を触る。#28・#29 の基盤と同時期になるので、後からマージする方がマイグレーションを作り直す（「データ」の最後）。
 - 5 の E2E は、クライアントと相手を新しく作らず、シードの B社・佐藤さんを使う（4 の画面を待たないため）。その下にテストごとに一意の名前（例 `E2E 案件 <時刻>`）で案件と資料を作り、最後に消す。
-- E2E はシードのユーザーのセッションを使う。ログインの試行は 1 分 5 回までで、最後の試行から 60 秒あくまで数え直さないため、Playwright の `setup` プロジェクト（`tests/e2e/auth.setup.ts`）が E2E の最初に 1 回だけログインしてセッションを保存し、ログインが要る spec は `test.use({ storageState: SEED_SESSION_FILE })` で使い回す（#50 で決めた）。4 と 5 の E2E は互いのデータに触れないよう、名前に spec ごとの接頭辞を付け、シードのデータは削除しない。
+- E2E はシードのユーザーのセッションを使う。ログインの試行は 1 分 5 回までで、最後の試行から 60 秒あくまで数え直さないため、Playwright の `setup` プロジェクト（`tests/e2e/auth.setup.ts`）が E2E の最初に 1 回だけログインしてセッションを保存し、ログインが要る spec は `test.use({ storageState: SEED_SESSION_FILE })` で使い回す（#50 で決めた）。シードの member（`member@example.com`）のセッションも同じ setup が 1 回だけ作り、member で確かめる spec は `SEED_MEMBER_SESSION_FILE` を使う（#118）。4 と 5 の E2E は互いのデータに触れないよう、名前に spec ごとの接頭辞を付け、シードのデータは削除しない。
 - どの実装タスクも依存を足さない（`package.json`・`pnpm-lock.yaml` を触らない）。足す必要が出たら止まって聞く。
 - reply-draft のファイルは変えない。`resolveActiveOrganizationId` と `sourceKindSchema` を import するだけ。
 
