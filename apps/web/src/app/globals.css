@@ -5,6 +5,11 @@
  *   `.dark` のクラスと `@custom-variant dark` は置かない
  * - `shadcn/tailwind.css` は使っている部品が必要としないので読み込まない（shadcn の CLI ごと依存に入るのを避ける）
  * - 日本語が読みやすいシステムフォントを `--font-sans` にする
+ * - Apple の Liquid Glass に沿って、半透明の面・背景のぼかし・縁の光・大きめの角丸にする（#95）。
+ *   色は neutral から青みのある色に変え、本文とボタンの文字はライト・ダークとも 4.5:1 以上にしてある。
+ *   半透明・ぼかしは `--card`・`--glass-filter` などのトークンで決め、部品（src/components/ui）はトークンだけを使う。
+ *   backdrop-filter が効かない環境・prefers-reduced-transparency: reduce・prefers-contrast: more では、
+ *   同じトークンを不透明の値に差し替える（ファイルの末尾）
  */
 @import "tailwindcss";
 @import "tw-animate-css";
@@ -29,6 +34,11 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-field: var(--field);
+  --color-glass-border: var(--glass-border);
+  --shadow-glass: var(--glass-shadow);
+  --shadow-control: var(--control-shadow);
+  --shadow-prominent: var(--prominent-shadow);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -54,76 +64,125 @@
   --color-sidebar-ring: var(--sidebar-ring);
 }
 
+/*
+ * トークンの値。半透明の値（`--card`・`--secondary` など）と、代わりに使う不透明の値（`--card-solid` など）を対で持つ。
+ * 文字のコントラストは、背景のいちばん濃い色（`--backdrop-*` の中心）に半透明の面を重ねた色で計算した（PR #95 の本文）。
+ */
 :root {
   color-scheme: light dark;
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --radius: 1rem;
+  /* 画面の背景。単色の `--background` に、ぼかしで透けて見える淡い色の光（`--backdrop-*`）を重ねる */
+  --background: oklch(0.965 0.012 255);
+  --backdrop-1: oklch(0.9 0.05 250);
+  --backdrop-2: oklch(0.92 0.045 320);
+  --backdrop-3: oklch(0.93 0.045 190);
+  --foreground: oklch(0.2 0.015 260);
+  /* 半透明の面（カード・ヘッダー・ダイアログ） */
+  --card: oklch(1 0 0 / 60%);
+  --card-solid: oklch(1 0 0);
+  --card-foreground: var(--foreground);
+  --popover: oklch(1 0 0 / 85%);
+  --popover-foreground: var(--foreground);
+  --primary: oklch(0.5 0.19 258);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(1 0 0 / 60%);
+  --secondary-solid: oklch(1 0 0);
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(0.55 0.03 260 / 8%);
+  --muted-solid: oklch(0.96 0.004 260);
+  --muted-foreground: oklch(0.46 0.015 260);
+  --accent: oklch(0.55 0.16 258 / 8%);
+  --accent-solid: oklch(0.955 0.015 258);
+  --accent-foreground: var(--foreground);
+  --destructive: oklch(0.52 0.2 27);
+  --destructive-foreground: oklch(1 0 0);
+  --border: oklch(0.2 0.015 260 / 10%);
+  --input: oklch(0.2 0.015 260 / 16%);
+  /* prefers-contrast: more で使う縁 */
+  --border-strong: oklch(0.2 0.015 260 / 60%);
+  /* 入力欄の面 */
+  --field: oklch(1 0 0 / 55%);
+  --field-solid: oklch(1 0 0);
+  --ring: oklch(0.6 0.17 258);
+  /* ガラスの縁の光と影、背景のぼかし */
+  --glass-border: oklch(1 0 0 / 70%);
+  --glass-filter: blur(24px) saturate(180%);
+  --glass-filter-sm: blur(12px) saturate(160%);
+  --glass-shadow:
+    inset 0 1px 0 0 oklch(1 0 0 / 80%), inset 0 -1px 0 0 oklch(1 0 0 / 30%), 0 1px 2px 0 oklch(0.25 0.03 260 / 6%),
+    0 12px 32px -12px oklch(0.25 0.05 260 / 22%);
+  --control-shadow:
+    inset 0 1px 0 0 oklch(1 0 0 / 70%), 0 1px 2px 0 oklch(0.25 0.03 260 / 8%),
+    0 4px 12px -4px oklch(0.25 0.05 260 / 14%);
+  --prominent-shadow: inset 0 1px 0 0 oklch(1 0 0 / 28%), 0 4px 14px -4px oklch(0.5 0.19 258 / 45%);
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
   --chart-4: oklch(0.828 0.189 84.429);
   --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar: var(--card);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
+    --background: oklch(0.16 0.02 265);
+    --backdrop-1: oklch(0.34 0.1 260);
+    --backdrop-2: oklch(0.32 0.1 315);
+    --backdrop-3: oklch(0.3 0.06 200);
+    --foreground: oklch(0.97 0.005 260);
+    --card: oklch(0.3 0.015 265 / 50%);
+    --card-solid: oklch(0.22 0.015 265);
+    --popover: oklch(0.26 0.015 265 / 85%);
+    --primary: oklch(0.76 0.12 250);
+    --primary-foreground: oklch(0.17 0.03 260);
+    --secondary: oklch(1 0 0 / 10%);
+    --secondary-solid: oklch(0.3 0.015 265);
+    --muted: oklch(1 0 0 / 6%);
+    --muted-solid: oklch(0.28 0.012 265);
+    --muted-foreground: oklch(0.76 0.015 260);
+    --accent: oklch(0.76 0.12 250 / 12%);
+    --accent-solid: oklch(0.32 0.04 255);
+    --destructive: oklch(0.75 0.15 22);
+    --destructive-foreground: oklch(0.17 0.03 260);
+    --border: oklch(1 0 0 / 12%);
+    --input: oklch(1 0 0 / 18%);
+    --border-strong: oklch(1 0 0 / 60%);
+    --field: oklch(1 0 0 / 7%);
+    --field-solid: oklch(0.26 0.015 265);
+    --ring: oklch(0.7 0.13 250);
+    --glass-border: oklch(1 0 0 / 14%);
+    --glass-shadow:
+      inset 0 1px 0 0 oklch(1 0 0 / 14%), inset 0 -1px 0 0 oklch(1 0 0 / 4%), 0 1px 2px 0 oklch(0 0 0 / 30%),
+      0 16px 40px -16px oklch(0 0 0 / 60%);
+    --control-shadow: inset 0 1px 0 0 oklch(1 0 0 / 12%), 0 1px 2px 0 oklch(0 0 0 / 30%);
+    --prominent-shadow: inset 0 1px 0 0 oklch(1 0 0 / 35%), 0 4px 14px -4px oklch(0.76 0.12 250 / 35%);
     --chart-1: oklch(0.488 0.243 264.376);
     --chart-2: oklch(0.696 0.17 162.48);
     --chart-3: oklch(0.769 0.188 70.08);
     --chart-4: oklch(0.627 0.265 303.9);
     --chart-5: oklch(0.645 0.246 16.439);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
   }
+}
+
+/*
+ * 背景のぼかし。`backdrop-filter` だけを受け持ち、面の色は `bg-card` などのトークン、影は `shadow-glass` で付ける。
+ * 不透明に切り替えるときは `--glass-filter` が none になる
+ */
+@utility glass {
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+}
+
+@utility glass-sm {
+  -webkit-backdrop-filter: var(--glass-filter-sm);
+  backdrop-filter: var(--glass-filter-sm);
 }
 
 @layer base {
@@ -132,5 +191,59 @@
   }
   body {
     @apply bg-background text-foreground;
+    background-image:
+      radial-gradient(60rem 40rem at 0% 0%, var(--backdrop-1), transparent 70%),
+      radial-gradient(50rem 36rem at 100% 10%, var(--backdrop-2), transparent 70%),
+      radial-gradient(56rem 40rem at 50% 100%, var(--backdrop-3), transparent 70%);
+  }
+}
+
+/*
+ * 不透明に切り替える。3 つの条件で同じ差し替えをする（@supports と @media は 1 つの規則にまとめられない）。
+ * 値は light・dark それぞれの `--*-solid` を指すので、ダークの規則より後ろに置く。
+ */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root {
+    --card: var(--card-solid);
+    --popover: var(--card-solid);
+    --secondary: var(--secondary-solid);
+    --muted: var(--muted-solid);
+    --accent: var(--accent-solid);
+    --field: var(--field-solid);
+    --glass-filter: none;
+    --glass-filter-sm: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --card: var(--card-solid);
+    --popover: var(--card-solid);
+    --secondary: var(--secondary-solid);
+    --muted: var(--muted-solid);
+    --accent: var(--accent-solid);
+    --field: var(--field-solid);
+    --glass-filter: none;
+    --glass-filter-sm: none;
+  }
+}
+
+/* コントラストを上げる設定では、不透明にしたうえで背景の光を消し、縁を濃くする */
+@media (prefers-contrast: more) {
+  :root {
+    --card: var(--card-solid);
+    --popover: var(--card-solid);
+    --secondary: var(--secondary-solid);
+    --muted: var(--muted-solid);
+    --accent: var(--accent-solid);
+    --field: var(--field-solid);
+    --glass-filter: none;
+    --glass-filter-sm: none;
+    --border: var(--border-strong);
+    --input: var(--border-strong);
+    --glass-border: var(--border-strong);
+  }
+  body {
+    background-image: none;
   }
 }
