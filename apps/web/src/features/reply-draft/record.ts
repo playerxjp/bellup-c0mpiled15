@@ -1,8 +1,5 @@
-// biome-ignore-all lint/correctness/noUnusedFunctionParameters: シグネチャだけを決めた段階。実装するときにこの行を消す
 import type { RecordReplyCopyInput, SourceKind } from "./schema";
 import type { Db, NumberedSegment } from "./types";
-
-// 実装は #33。
 
 /** 生成した返信案の記録。相手・案件・資料は生成した時点の写しを持つ */
 export type ReplyDraftRecord = {
@@ -27,7 +24,29 @@ export type ReplyDraftRecord = {
 
 /** 返信案と参照したソースを保存する */
 export async function saveReplyDraft(db: Db, record: ReplyDraftRecord): Promise<{ id: string }> {
-  throw new Error("not implemented");
+  return db.replyDraft.create({
+    data: {
+      organizationId: record.organizationId,
+      userId: record.userId,
+      contactId: record.contactId,
+      projectId: record.projectId,
+      clientName: record.clientName,
+      contactName: record.contactName,
+      contactTitle: record.contactTitle,
+      projectName: record.projectName,
+      projectSummary: record.projectSummary,
+      targetText: record.targetText,
+      instruction: record.instruction,
+      generatedSegments: record.segments.map(({ text, refs }) => ({ text, refs: [...refs] })),
+      generatedText: record.generatedText,
+      sourceCount: record.sources.length,
+      model: record.model,
+      sources: {
+        create: record.sources.map(({ ref, sourceId, kind, name, quote }) => ({ ref, sourceId, kind, name, quote })),
+      },
+    },
+    select: { id: true },
+  });
 }
 
 /**
@@ -38,5 +57,15 @@ export async function recordReplyCopy(
   organizationId: string,
   input: RecordReplyCopyInput,
 ): Promise<"recorded" | "not_found"> {
-  throw new Error("not implemented");
+  const draft = await db.replyDraft.findFirst({
+    where: { id: input.replyDraftId, organizationId },
+    select: { id: true },
+  });
+  if (!draft) return "not_found";
+
+  await db.replyDraftCopy.create({
+    data: { replyDraftId: draft.id, text: input.text, trigger: input.trigger },
+    select: { id: true },
+  });
+  return "recorded";
 }
