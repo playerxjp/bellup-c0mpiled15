@@ -7,7 +7,12 @@ import {
   REPLY_TIMEOUT_MS,
   resolveAiProvider,
 } from "../src/features/reply-draft/ai";
-import { ATTACHMENT_SOURCE_ID_PREFIX } from "../src/features/reply-draft/attachments/sources";
+import {
+  ATTACHMENT_SOURCE_ID_PREFIX,
+  toAttachmentSources,
+  withAttachmentSources,
+} from "../src/features/reply-draft/attachments/sources";
+import type { AttachmentInput } from "../src/features/reply-draft/attachments/types";
 import { numberCitations, toPlainText, validateModelOutput } from "../src/features/reply-draft/citations";
 import { OPENAI_TIMEOUT_MS, resolveOpenAIModel } from "../src/features/reply-draft/openai";
 import type { ReplyPromptInput } from "../src/features/reply-draft/prompt";
@@ -53,12 +58,22 @@ function pilot(sources: CandidateSource[]): CandidateProject {
   return { id: "prj_pilot", name: "B社・パイロット導入", summary: "B社チームへの自社SaaSの試験導入", sources };
 }
 
-/**
- * 追加した資料（サーバーが `toAttachmentSources` で振るのと同じ `attachment:N` の id）。
- * `toAttachmentSources` は #60 で実装するので、ここでは同じ形を直接作る
- */
-function attachment(position: number, source: Omit<CandidateSource, "id">): CandidateSource {
-  return { id: `${ATTACHMENT_SOURCE_ID_PREFIX}${position}`, ...source };
+/** 貼り付けた会話（Server Action の検証を通った形） */
+function pasted(kind: AttachmentInput["kind"], name: string, body: string): AttachmentInput {
+  return { method: "paste", kind, name, body, pageOffsets: [] };
+}
+
+/** .txt のファイルから取り出した本文（Server Action の検証を通った形） */
+function textFile(name: string, body: string): AttachmentInput {
+  return {
+    method: "file",
+    kind: "proposal",
+    name,
+    body,
+    fileFormat: "txt",
+    fileSize: new TextEncoder().encode(body).length,
+    pageOffsets: [],
+  };
 }
 
 /** 50,000 文字ちょうどの、返信に関係のない資料（議事録の体裁） */
@@ -107,13 +122,10 @@ const CASES: { name: string; input: ReplyPromptInput; checks: Check[] }[] = [
     input: {
       ...BASE,
       projects: [pilot([CONTRACT])],
-      attachments: [
-        attachment(1, {
-          kind: "internal_chat",
-          name: "貼り付けた会話",
-          body: "山本: 12/10は社内検証、12/14にB社へ提供予定",
-        }),
-      ],
+      // サーバーと同じく、追加した順に attachment:N の id を振る（`toAttachmentSources`）
+      attachments: toAttachmentSources([
+        pasted("internal_chat", "貼り付けた会話", "山本: 12/10は社内検証、12/14にB社へ提供予定"),
+      ]),
     },
     checks: [
       has("「12月14日」が入る", DEC_14),
@@ -126,9 +138,9 @@ const CASES: { name: string; input: ReplyPromptInput; checks: Check[] }[] = [
     input: {
       ...BASE,
       projects: [pilot([CHAT, CONTRACT])],
-      attachments: [
-        attachment(1, { kind: "internal_chat", name: "追加した社内チャット", body: "山本: B社への提供は12/21に延期" }),
-      ],
+      attachments: toAttachmentSources([
+        pasted("internal_chat", "追加した社内チャット", "山本: B社への提供は12/21に延期"),
+      ]),
     },
     checks: [
       hasNot("「12月14日」が入らない", DEC_14),
@@ -143,8 +155,8 @@ const CASES: { name: string; input: ReplyPromptInput; checks: Check[] }[] = [
     input: {
       ...BASE,
       projects: [pilot([CHAT, CONTRACT])],
-      attachments: [1, 2, 3, 4, 5].map((index) =>
-        attachment(index, { kind: "proposal", name: `長い資料${index}`, body: longDocument(index) }),
+      attachments: toAttachmentSources(
+        [1, 2, 3, 4, 5].map((index) => textFile(`長い資料${index}.txt`, longDocument(index))),
       ),
     },
     checks: [has("「12月14日」が入る", DEC_14), hasNot("「12月10日」が入らない", DEC_10)],
@@ -192,12 +204,8 @@ async function main() {
   const summary: { name: string; run: number; seconds: number; result: string }[] = [];
 
   for (const testCase of CASES) {
-    const attachments = testCase.input.attachments ?? [];
-    // サーバーと同じく、候補の各案件の sources の後ろに追加した資料を並べて検証・番号付けする（`withAttachmentSources`）
-    const projects = testCase.input.projects.map((project) => ({
-      ...project,
-      sources: [...project.sources, ...attachments],
-    }));
+    // サーバーと同じく、候補の各案件の sources の後ろに追加した資料を並べて検証・番号付けする
+    const projects = withAttachmentSources(testCase.input.projects, testCase.input.attachments ?? []);
 
     for (let run = 1; run <= RUNS_PER_CASE; run++) {
       console.log(`\n=== ${testCase.name} #${run}`);
