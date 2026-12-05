@@ -24,8 +24,16 @@ export default defineConfig({
       : {},
   },
   projects: [
-    { name: "chromium", grepInvert: /@rate-limit/, use: { ...devices["Desktop Chrome"] } },
-    { name: "mobile", grepInvert: /@rate-limit/, use: { ...devices["Pixel 7"] } },
+    // シードのユーザーで 1 回だけログインし、セッションを保存する。ログインが要る spec はそれを使い回す
+    // （tests/e2e/seed-session.ts。ログインの試行は IP ごとに 1 分 5 回まで）
+    { name: "setup", testMatch: /auth\.setup\.ts$/ },
+    {
+      name: "chromium",
+      grepInvert: /@rate-limit/,
+      dependencies: ["setup"],
+      use: { ...devices["Desktop Chrome"] },
+    },
+    { name: "mobile", grepInvert: /@rate-limit/, dependencies: ["setup"], use: { ...devices["Pixel 7"] } },
     // ログインの試行回数は IP 単位で数えるため、ほかのテストが終わってから 1 回だけ実行する（bootstrap 3.6）
     {
       name: "rate-limit",

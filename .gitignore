@@ -16,6 +16,8 @@ apps/web/src/server/db/generated/
 # Playwright
 test-results/
 playwright-report/
+# 保存したセッション（tests/e2e/seed-session.ts）
+playwright/.auth/
 
 .DS_Store
 
