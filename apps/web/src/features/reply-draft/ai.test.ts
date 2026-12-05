@@ -2,6 +2,7 @@ import { AnthropicError, APIConnectionTimeoutError, APIError } from "@anthropic-
 import { describe, expect, it, vi } from "vitest";
 import {
   createClaudeReplyGenerator,
+  createProviderReplyGenerator,
   createReplyGenerator,
   generateCheckedReply,
   REPLY_EFFORT,
@@ -9,8 +10,10 @@ import {
   REPLY_TIMEOUT_MS,
   type ReplyClient,
   type ReplyGenerator,
+  resolveAiProvider,
 } from "./ai";
 import { numberCitations, toPlainText } from "./citations";
+import type { OpenAIReplyClient } from "./openai";
 import { buildReplyPrompt, type ReplyPromptInput } from "./prompt";
 import type { ModelOutput } from "./schema";
 import { STUB_MODEL, shouldUseAiStub } from "./stub";
@@ -131,6 +134,81 @@ describe("createClaudeReplyGenerator", () => {
       throw new TypeError("bug");
     });
     await expect(createClaudeReplyGenerator(() => client).generate(INPUT)).rejects.toThrow("bug");
+  });
+});
+
+describe("AI_PROVIDER による切り替え", () => {
+  function fakeClients() {
+    const openaiParse = vi.fn(async () => ({
+      model: "gpt-6.2-sol-2026-12-01",
+      status: "completed",
+      incomplete_details: null,
+      output: [],
+      output_parsed: OUTPUT,
+    }));
+    const anthropicParse = vi.fn(async () => parsedMessage());
+    const clients = {
+      openai: () => ({ responses: { parse: openaiParse } }) as unknown as OpenAIReplyClient,
+      anthropic: () => ({ messages: { parse: anthropicParse } }) as unknown as ReplyClient,
+    };
+    return { clients, openaiParse, anthropicParse };
+  }
+
+  it("resolveAiProvider: 未設定・空は openai、openai・anthropic はそのまま、それ以外は null（設定の誤り）", () => {
+    expect(resolveAiProvider(undefined)).toBe("openai");
+    expect(resolveAiProvider("")).toBe("openai");
+    expect(resolveAiProvider("openai")).toBe("openai");
+    expect(resolveAiProvider("anthropic")).toBe("anthropic");
+    expect(resolveAiProvider("claude")).toBeNull();
+    expect(resolveAiProvider("OpenAI")).toBeNull();
+  });
+
+  it("AI_PROVIDER 未設定なら OpenAI（既定のモデル gpt-6.2-sol）を使い、Claude は呼ばない", async () => {
+    const { clients, openaiParse, anthropicParse } = fakeClients();
+    const result = await createProviderReplyGenerator({}, clients).generate(INPUT);
+    expect(result).toEqual({ ok: true, output: OUTPUT, model: "gpt-6.2-sol-2026-12-01" });
+    expect(openaiParse).toHaveBeenCalledTimes(1);
+    expect((openaiParse.mock.calls[0] as unknown[])[0]).toMatchObject({ model: "gpt-6.2-sol" });
+    expect(anthropicParse).not.toHaveBeenCalled();
+  });
+
+  it("AI_PROVIDER=openai と OPENAI_MODEL でモデルを変えられる", async () => {
+    const { clients, openaiParse } = fakeClients();
+    await createProviderReplyGenerator({ AI_PROVIDER: "openai", OPENAI_MODEL: "gpt-6.2-astra" }, clients).generate(
+      INPUT,
+    );
+    expect((openaiParse.mock.calls[0] as unknown[])[0]).toMatchObject({ model: "gpt-6.2-astra" });
+  });
+
+  it("AI_PROVIDER=anthropic なら Claude（claude-opus-5-5）を使い、OpenAI は呼ばない", async () => {
+    const { clients, openaiParse, anthropicParse } = fakeClients();
+    const result = await createProviderReplyGenerator({ AI_PROVIDER: "anthropic" }, clients).generate(INPUT);
+    expect(result).toEqual({ ok: true, output: OUTPUT, model: REPLY_MODEL });
+    expect(anthropicParse).toHaveBeenCalledTimes(1);
+    expect(openaiParse).not.toHaveBeenCalled();
+  });
+
+  it("それ以外の値は作るときは例外にせず、生成時に api_error で失敗する。どちらの API も呼ばない", async () => {
+    const { clients, openaiParse, anthropicParse } = fakeClients();
+    const generator = createProviderReplyGenerator({ AI_PROVIDER: "gemini" }, clients);
+    expect(await generator.generate(INPUT)).toEqual({ ok: false, reason: "api_error" });
+    expect(openaiParse).not.toHaveBeenCalled();
+    expect(anthropicParse).not.toHaveBeenCalled();
+  });
+
+  it("createReplyGenerator は API キーがなくても作れて、生成時に api_error で返す", async () => {
+    for (const provider of ["openai", "anthropic", "unknown"]) {
+      vi.stubEnv("AI_PROVIDER", provider);
+      vi.stubEnv("OPENAI_API_KEY", "");
+      vi.stubEnv("ANTHROPIC_API_KEY", "");
+      vi.stubEnv("ANTHROPIC_AUTH_TOKEN", "");
+      try {
+        const generator = createReplyGenerator({ useStub: false });
+        expect(await generator.generate(INPUT)).toEqual({ ok: false, reason: "api_error" });
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    }
   });
 });
 
