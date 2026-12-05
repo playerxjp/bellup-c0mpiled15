@@ -1,14 +1,12 @@
 import { expect, type Page, test } from "@playwright/test";
-import { SEED_SESSION_FILE } from "./seed-session";
+import { SEED_MEMBER_SESSION_FILE, SEED_SESSION_FILE } from "./seed-session";
 
 // 共通のナビゲーションとダッシュボード（docs/designdoc/admin-console.md の「ナビゲーション」「画面」、issue #85）。
-// owner はシードのユーザーのセッション（auth.setup.ts が保存）を使う。member（member@example.com、シード）はこの spec で 1 回だけログインする。
+// owner と member（シード）は auth.setup.ts が保存したセッションを使い、この spec ではログインしない。
 // データは作らない。シードのデータ（すべて架空）は読むだけ。
-// パスワードは環境変数 SEED_USER_PASSWORD から受け取り、リポジトリに書かない（member も owner と同じパスワード）。
+// パスワードは環境変数 SEED_USER_PASSWORD から受け取り、リポジトリに書かない。
 
 const password = process.env.SEED_USER_PASSWORD;
-/** シードの member（apps/web/prisma/seed.ts） */
-const MEMBER_EMAIL = "member@example.com";
 
 /** 共通のヘッダーのナビゲーション（「登録」は登録の画面の E2E と同じ名前） */
 const headerNav = (page: Page) => page.getByRole("navigation", { name: "登録" });
@@ -82,34 +80,11 @@ test.describe("owner", () => {
 });
 
 test.describe("member", () => {
-  test("「管理」が無く、/admin を直接開くと 404", { tag: "@seed" }, async ({ page, baseURL }, testInfo) => {
+  // member のセッションも auth.setup.ts が 1 回だけログインして保存したものを使い回す（ログインの試行は 1 分 5 回まで）
+  test.use({ storageState: SEED_MEMBER_SESSION_FILE });
+
+  test("「管理」が無く、/admin を直接開くと 404", { tag: "@seed" }, async ({ page }) => {
     test.skip(!password, "SEED_USER_PASSWORD が未設定");
-    // ログインの試行は IP ごとに 1 分 5 回まで（apps/web/src/server/auth/index.ts）で、setup・auth.spec.ts・login.spec.ts が
-    // すでに 5 回使う。mobile は chromium のあとに順に始まるので、chromium の試行から離れた mobile の 1 回だけでログインする。
-    // それでも上限に当たったら、ほかの spec の試行を奪わないよう拒否が解けるまで待ってから 1 回だけやり直す。
-    test.skip(
-      testInfo.project.name !== "mobile",
-      "ログインの試行回数を上限内に収めるため mobile の 1 回だけで確かめる",
-    );
-    // 拒否が解けるまで最長 60 秒待つので、既定の 30 秒より長くする
-    test.setTimeout(120_000);
-
-    // 未ログインのトップを先に確かめ、同じ mobile の auth.spec.ts のログインより後にログインする
-    await page.goto("/");
-    await expect(page.getByRole("link", { name: "ログイン" })).toBeVisible();
-
-    const signIn = () =>
-      page.request.post("/api/auth/sign-in/email", {
-        headers: { origin: baseURL ?? "" },
-        data: { email: MEMBER_EMAIL, password },
-      });
-    let response = await signIn();
-    if (response.status() === 429) {
-      const retryAfter = Number(response.headers()["x-retry-after"] ?? "60");
-      await page.waitForTimeout((Math.min(retryAfter, 60) + 1) * 1000);
-      response = await signIn();
-    }
-    expect(response.status()).toBe(200);
 
     await page.goto("/");
     const nav = headerNav(page);
