@@ -1,33 +1,16 @@
-import { type BrowserContext, expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
+import { SEED_SESSION_FILE } from "./seed-session";
 
 // クライアントと相手の画面（docs/designdoc/registration.md の「画面」「検証と公開」、issue #50）。
-// シードのユーザーで API からログインし、作るデータの名前には E2E-clients-<時刻> の接頭辞を付けて最後に消す。
+// シードのユーザーのセッション（auth.setup.ts が保存）を使い、作るデータの名前には E2E-clients-<時刻> の接頭辞を付けて最後に消す。
 // シードのデータ（B社・佐藤さんなど、すべて架空）は読むだけで、変えたり消したりしない。
 // パスワードは環境変数 SEED_USER_PASSWORD から受け取り、リポジトリに書かない。
 
-const email = process.env.SEED_USER_EMAIL ?? "owner@example.com";
 const password = process.env.SEED_USER_PASSWORD;
 /** シードのユーザーの名前（apps/web/prisma/seed.ts） */
 const SEED_USER_NAME = "サンプル オーナー";
 
 const PREFIX = `E2E-clients-${Date.now()}`;
-
-// ログインの試行は IP ごとに 1 分 5 回まで（apps/web/src/server/auth/index.ts）。ほかの spec の分と合わせて
-// 上限を超えないよう、ログインは chromium のワーカーで 1 回だけ行い、Cookie を使い回す（reply-draft.spec.ts と同じ）。
-let sessionCookies: Awaited<ReturnType<BrowserContext["cookies"]>> | null = null;
-
-async function signIn(context: BrowserContext, baseURL: string | undefined) {
-  if (!sessionCookies) {
-    const response = await context.request.post("/api/auth/sign-in/email", {
-      headers: { origin: baseURL ?? "" },
-      data: { email, password },
-    });
-    expect(response.status()).toBe(200);
-    sessionCookies = await context.cookies();
-  } else {
-    await context.addCookies(sessionCookies);
-  }
-}
 
 const nameField = (page: Page) => page.getByLabel("名前", { exact: true });
 const saveButton = (page: Page) => page.getByRole("button", { name: "保存", exact: true });
@@ -68,16 +51,18 @@ test("未ログインで /clients を開くと /login?next=/clients に移る", 
 });
 
 test.describe("ログイン後", () => {
-  test.beforeEach(async ({ context, baseURL }, testInfo) => {
+  // ログインは auth.setup.ts で 1 回だけ行い、保存したセッションを使い回す（ログインの試行は 1 分 5 回まで）
+  test.use({ storageState: SEED_SESSION_FILE });
+
+  test.beforeEach(() => {
     test.skip(!password, "SEED_USER_PASSWORD が未設定");
-    test.skip(testInfo.project.name !== "chromium", "ログインの試行回数を上限内に収めるため chromium だけで実行する");
-    await signIn(context, baseURL);
+    test.skip(test.info().project.name !== "chromium", "データを作って消すので、chromium の 1 回だけで確かめる");
   });
 
+  // 途中で失敗したテストが残したデータを消す
   test.afterAll(async ({ browser, baseURL }, testInfo) => {
-    if (!password || testInfo.project.name !== "chromium" || !sessionCookies) return;
-    const context = await browser.newContext({ baseURL });
-    await context.addCookies(sessionCookies);
+    if (!password || testInfo.project.name !== "chromium") return;
+    const context = await browser.newContext({ baseURL, storageState: SEED_SESSION_FILE });
     await cleanUp(await context.newPage());
     await context.close();
   });
