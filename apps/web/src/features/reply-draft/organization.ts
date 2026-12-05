@@ -1,7 +1,4 @@
-// biome-ignore-all lint/correctness/noUnusedFunctionParameters: シグネチャだけを決めた段階。実装するときにこの行を消す
 import type { Db } from "./types";
-
-// 実装は #33。
 
 export type SessionForOrganization = {
   user: { id: string };
@@ -13,5 +10,21 @@ export type SessionForOrganization = {
  * 所属が 1 つもなければ null。
  */
 export async function resolveActiveOrganizationId(db: Db, session: SessionForOrganization): Promise<string | null> {
-  throw new Error("not implemented");
+  const userId = session.user.id;
+  const activeOrganizationId = session.session.activeOrganizationId;
+
+  if (activeOrganizationId) {
+    const active = await db.member.findFirst({
+      where: { userId, organizationId: activeOrganizationId },
+      select: { organizationId: true },
+    });
+    if (active) return active.organizationId;
+  }
+
+  const oldest = await db.member.findFirst({
+    where: { userId },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    select: { organizationId: true },
+  });
+  return oldest?.organizationId ?? null;
 }
