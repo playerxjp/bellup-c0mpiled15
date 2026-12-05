@@ -1,18 +1,23 @@
 import { z } from "zod";
-import { generateCheckedReply, type ReplyGenerator } from "./ai";
+import type { ReplyGenerator } from "./ai";
+import { markAttachmentSources, toAttachmentSources, withAttachmentSources } from "./attachments/sources";
 import type { AttachmentInput } from "./attachments/types";
-import { numberCitations, toPlainText } from "./citations";
+import { type ModelOutputInvalidReason, numberCitations, toPlainText, validateModelOutput } from "./citations";
 import { loadMatchCandidates } from "./match";
+import type { ReplyPromptInput } from "./prompt";
 import { recordReplyCopy, saveReplyDraft } from "./record";
+import type { ModelOutput } from "./schema";
 import { generateReplyDraftInputSchema, recordReplyCopyInputSchema, SOURCES_TOTAL_MAX_LENGTH } from "./schema";
 import type {
   CandidateProject,
+  CandidateSource,
   Db,
   GenerateReplyDraftFieldErrors,
   GenerateReplyDraftResult,
   RecordReplyCopyFieldErrors,
   RecordReplyCopyResult,
   ReplyDraftView,
+  ReplyGenerationFailure,
 } from "./types";
 
 // 返信案を作る流れと、Server Action（src/app/reply/actions.ts）の中身（docs/designdoc/reply-draft.md の「API」）。
@@ -48,6 +53,25 @@ function totalSourceLength(projects: readonly CandidateProject[]): number {
   );
 }
 
+type CheckedReplyWithAttachments =
+  | { ok: true; output: ModelOutput; model: string; project: CandidateProject }
+  | { ok: false; cause: ReplyGenerationFailure | ModelOutputInvalidReason };
+
+/**
+ * 生成して出力を検証する（`ai.ts` の `generateCheckedReply` と同じ流れ）。AI には追加した資料を案件の資料とは
+ * 別に渡し、検証では候補の各案件の資料の後ろに追加した資料を並べる。返す `project.sources` にも追加した資料が並ぶ
+ */
+async function generateWithAttachments(
+  generator: ReplyGenerator,
+  input: ReplyPromptInput & { attachments: CandidateSource[] },
+): Promise<CheckedReplyWithAttachments> {
+  const generation = await generator.generate(input);
+  if (!generation.ok) return { ok: false, cause: generation.reason };
+  const validation = validateModelOutput(generation.output, withAttachmentSources(input.projects, input.attachments));
+  if (!validation.ok) return { ok: false, cause: validation.reason };
+  return { ok: true, output: generation.output, model: generation.model, project: validation.project };
+}
+
 /** 照合 → 生成 → 検証 → 記録 の順に呼ぶ。認可は呼び出し側（Server Action）で済ませておく */
 export async function createReplyDraft(
   deps: CreateReplyDraftDeps,
@@ -66,12 +90,16 @@ export async function createReplyDraft(
 
   if (totalSourceLength(projects) > SOURCES_TOTAL_MAX_LENGTH) return { ok: false, reason: "sources_too_large" };
 
-  const checked = await generateCheckedReply(deps.generator, {
+  // 追加した資料は入力で受け取ったものだけを使い、DB からは読まない（docs/designdoc/reply-attachments.md の「AI」）
+  const attachments = input.attachments ?? [];
+  const attachmentSources = toAttachmentSources(attachments);
+  const checked = await generateWithAttachments(deps.generator, {
     targetText: input.targetText,
     instruction: input.instruction,
     client: { name: candidates.client.name },
     contact: { name: candidates.contact.name, title: candidates.contact.title },
     projects,
+    attachments: attachmentSources,
   });
   if (!checked.ok) {
     // 失敗の内訳は DB に記録せず、サーバーのログにだけ出す（返信対象などの本文は出さない）
@@ -81,6 +109,7 @@ export async function createReplyDraft(
 
   const { project } = checked;
   const numbered = numberCitations(checked.output, project.sources);
+  const numberedSources = markAttachmentSources(numbered.sources, attachments);
   const plainText = toPlainText(numbered.segments);
 
   const { id } = await saveReplyDraft(deps.db, {
@@ -101,7 +130,20 @@ export async function createReplyDraft(
     generatedText: plainText,
     knownItems: null,
     pendingItems: null,
-    sources: numbered.sources,
+    sources: numberedSources.map(({ attachment, ...source }) =>
+      attachment ? { ...source, sourceId: null, attachment } : source,
+    ),
+    attachments: attachments.map((attachment, index) => ({
+      position: index + 1,
+      method: attachment.method,
+      kind: attachment.kind,
+      name: attachment.name,
+      body: attachment.body,
+      fileFormat: attachment.fileFormat ?? null,
+      fileSize: attachment.fileSize ?? null,
+      pageOffsets: attachment.pageOffsets,
+      cited: numberedSources.some((source) => source.attachment?.position === index + 1),
+    })),
     model: checked.model,
   });
 
@@ -117,7 +159,14 @@ export async function createReplyDraft(
       projectCandidates: candidates.projects.map(({ id: projectId, name }) => ({ id: projectId, name })),
       provisional: null,
       projectChoices: [],
-      sources: numbered.sources.map(({ ref, origin, kind, name, quote }) => ({ ref, origin, kind, name, quote })),
+      sources: numberedSources.map(({ ref, origin, kind, name, quote, attachment }) => ({
+        ref,
+        origin,
+        kind,
+        name,
+        quote,
+        ...(attachment && { attachment: { page: attachment.page } }),
+      })),
       segments: numbered.segments,
       plainText,
     },
@@ -165,6 +214,7 @@ export async function runGenerateReplyDraft(
       targetText: parsed.data.targetText,
       instruction: parsed.data.instruction,
       projectId: parsed.data.projectId,
+      attachments: parsed.data.attachments,
     },
   );
   if (outcome.ok) return outcome;

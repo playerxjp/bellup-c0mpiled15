@@ -17,6 +17,8 @@ import { prisma } from "@/server/db";
 
 // 返信画面の Server Action（docs/designdoc/reply-draft.md の「API」）。
 // 入力の検証・認可の順序と結果の返し方は src/features/reply-draft/service.ts にあり、Vitest で確かめる。
+// この返信で追加した資料（`attachments`、docs/designdoc/reply-attachments.md の「API」）も同じ入力で受け取り、
+// `requireMembership` を呼んでから検証する。
 // AI の 30 秒に DB の読み書きを足しても収まるよう、page.tsx で maxDuration を 60 秒にしている。
 
 /** いまの組織を決め、所属を確かめる。役割による差はない */
