@@ -1,8 +1,8 @@
 # 根拠付きの返信案
 
 - Issue: #24
-- 状態: 決定
-- 実装: #38（基盤）、#39（照合と記録）、#40（ログイン画面）、#43（AI の生成と引用の検証）、#46（デスクトップアプリ）、#65（AI の切り替え）
+- 状態: 実装済み
+- 実装: #38（基盤）、#39（照合と記録）、#40（ログイン画面）、#43（AI の生成と引用の検証）、#46（デスクトップアプリ）、#63（返信画面と Server Action と E2E）、#65（AI の切り替え）
 
 ## 背景と目的
 
@@ -102,6 +102,7 @@
     | `api_error` | ほかの `APIError`、API キーがないなどの `OpenAIError`、`AI_PROVIDER` の誤り | ほかの `APIError`、`AnthropicError` |
 
     拒否と打ち切りの扱いは [Structured model outputs の「Handle edge cases」](https://developers.openai.com/api/docs/guides/structured-outputs) に従う。
+- **失敗の内訳は DB に記録しない**（#37 で決定）。`generation_failed` の内訳（`timeout`・`refusal`・`unsupported_fact` など）は、サーバーのログ（`console.warn`）に内訳だけを出す。返信対象などの本文はログに出さない。内訳を集計したくなったら、`reply_draft` とは別に失敗の記録を足す（スキーマの変更が要る）。
 - **送る資料の量の上限。** 1 回の生成で送る資料の本文は合計 100,000 文字まで。超えたら AI を呼ばず「参照する資料が多すぎます」と表示する。1 案件あたりの資料の件数・文字数の上限は #25 の登録で決める。
 
 選ばなかった案:
@@ -231,8 +232,8 @@ Server Action `recordReplyCopy(input)`
 | `prompt.ts` | `buildReplyPrompt(input): { system, user }`、`ReplyPromptInput` 型 |
 | `citations.ts` | `validateModelOutput(output, candidates)`（`{ ok: true, project }` か `{ ok: false, reason }`）、`numberCitations(output, sources)`、`toPlainText(segments)` |
 | `stub.ts` | `shouldUseAiStub({ vercelEnv, stubCookie })`、`createStubOutput(input)`（`__fail__` は `null`）、Cookie 名 `AI_STUB_COOKIE` |
-| `service.ts` | `createReplyDraft(deps, input)`（照合 → 生成 → 検証 → 記録の順に呼ぶ。照合した相手の案件でない `projectId` は `project_not_found` を返し、Action が `notFound()` を呼ぶ） |
-| `keyboard.ts` | `isGenerateShortcut(event, platform)`（`platform` は `"mac"`・`"other"`、`event` は `key`・`metaKey`・`ctrlKey`・`isComposing`） |
+| `service.ts` | `createReplyDraft(deps, input)`（照合 → 生成 → 検証 → 記録の順に呼ぶ。照合した相手の案件でない `projectId` は `project_not_found` を返し、Action が `notFound()` を呼ぶ）。#37 で追加: Server Action の中身 `runGenerateReplyDraft(deps, input)`・`runRecordReplyCopy(deps, input)`（認可の関数 `authorize` を最初に呼び、入力を検証して結果を返す。`notFound()` を呼ぶ場合は `{ ok: false, reason: "not_found" }`）。Vitest で認可の順序と理由を確かめるため |
+| `keyboard.ts` | `isGenerateShortcut(event, platform)`（`platform` は `"mac"`・`"other"`、`event` は `key`・`metaKey`・`ctrlKey`・`isComposing`）。#37 で追加: `detectKeyboardPlatform(navigator.platform)` |
 
 正確な型は基盤（#32）で作った各ファイルにある。中身を実装するときにシグネチャを変えるなら、この表を直し、PR 本文の「設計メモから変えた点」に書く。
 
