@@ -3,7 +3,7 @@ import { SEED_SESSION_FILE } from "./seed-session";
 
 // 登録から返信まで（docs/designdoc/registration.md の「削除」「検証と公開」、issue #52）。
 // 画面で登録したクライアント・相手・案件・資料が /reply の照合と根拠に使われ、編集はそのまま次の生成に効き、
-// 削除すると使われなくなることを確かめる。AI の代わりにスタブ（Cookie bellup_ai_stub=1）を使う。
+// 削除すると使われなくなる（登録済みの案件がないので仮の案件になる）ことを確かめる。AI の代わりにスタブ（Cookie bellup_ai_stub=1）を使う。
 // シードのユーザーのセッション（auth.setup.ts が保存）を使い、作るデータの名前には E2E-reply-<時刻> の接頭辞を付けて最後に消す。
 // シードのデータは読むだけで、変えたり消したりしない。パスワードは環境変数 SEED_USER_PASSWORD から受け取り、リポジトリに書かない。
 
@@ -256,12 +256,25 @@ test.describe("ログイン後", () => {
     await expect.poll(() => clipboardWrites(page)).toEqual([generated, edited]);
     expect(consoleErrors).toEqual([]);
 
-    // --- 削除してから同じ返信対象で生成すると、登録済みの案件が見つからない ---
+    // --- 削除してから同じ返信対象で生成すると、登録したものは照合にも根拠にも使われない ---
+    // 登録済みの案件が見つからないときは、理由を出さずに仮の案件で作る（#56、docs/designdoc/provisional-reply.md）。
+    // 相手は返信対象の差出人の行から推測した名前になり、削除した相手・クライアント・案件・資料は出ない
     await page.goto("/reply");
     await generate(page);
-    await expect(alertWith(page, "登録済みの案件が見つかりません")).toBeVisible();
+    await expect(page.getByTestId("reply-provisional-notice")).toHaveText("登録済みの案件はありません（仮の案件）");
+    await expect(page.getByText("登録済みの案件が見つかりません")).toHaveCount(0);
+    await expect(page.getByTestId("reply-contact")).toHaveText(`${PREFIX}推測`);
+    await expect(page.getByTestId("reply-client")).toHaveText("不明");
+    await expect(page.getByText(RENAMED_CONTACT)).toHaveCount(0);
+    await expect(page.getByText(CLIENT_NAME)).toHaveCount(0);
     await expect(page.getByText(PROJECT_NAME)).toHaveCount(0);
-    await expect(page.getByText(SOURCE_NAME)).toHaveCount(0);
+    // 根拠は返信対象と指示だけで、削除した資料は出ない。「既存の案件を選ぶ」にも削除した案件は出ない
+    await expect(sources(page)).toHaveCount(2);
+    await expect(sources(page).nth(0)).toContainText("① 返信対象");
+    await expect(page.getByRole("list", { name: "この返信で参照したソース" })).not.toContainText(SOURCE_NAME);
+    await expect(page.getByRole("list", { name: "この返信で参照したソース" })).not.toContainText("1/20に先方へ提供");
+    await expect(page.getByLabel("既存の案件を選ぶ").getByRole("option", { name: PROJECT_NAME })).toHaveCount(0);
+    await expect(page.getByLabel("既存の案件を選ぶ")).not.toContainText(CLIENT_NAME);
 
     // --- クライアントを消す（後始末） ---
     await registry.goto(clientUrl);
