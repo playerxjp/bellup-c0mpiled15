@@ -2,7 +2,7 @@
 
 - Issue: #29
 - 状態: 決定
-- 実装: <!-- 実装した PR -->
+- 実装: #69（基盤）
 
 > #29 は要望メモ #27 の質問に回答がないまま、各問いの推奨を仮決めとして作られた。この設計メモで判断を仰いだ点は、2026-12-05 に依頼者の回答で決めた（末尾の「決めたこと」）。
 
@@ -160,7 +160,7 @@ Server Action `generateReplyDraft(input)`（reply-draft.md の API）に足す�
 | `types.ts` | `ReplyContext`（下）、`ProjectChoice`（`{ id, name, clientName }`）。`NumberedSource` に `origin` を足し `kind` を `SourceKind \| null` に。`ReplyDraftView` に `matchStatus`・`provisional`・`projectChoices` を足し、`client`・`contact` に `status`（`registered`／`inferred`）と null の値、`project.id` を `string \| null` に |
 | `match.ts` | `loadReplyContext(db, organizationId, text): Promise<ReplyContext>`、`loadProjectChoices(db, organizationId): Promise<ProjectChoice[]>`、`loadOrganizationProject(db, organizationId, projectId): Promise<(CandidateProject & { client: { id: string; name: string } }) \| null>` |
 | `record.ts` | `ReplyDraftRecord` に `matchStatus`・`contactInferred`・`knownItems`・`pendingItems` を足し、`contactId`・`projectId`・`clientName`・`contactName` を null 可に。`sources[]` に `origin` を足し、`sourceId`・`kind` を null 可に |
-| `prompt.ts` | `ReplyPromptInput` の `client`・`contact` を null 可に、`allowProvisional: boolean` を足す |
+| `prompt.ts` | `ReplyPromptInput` の `client`・`contact` を null 可に、`allowProvisional: boolean` を足す（基盤 #69 では省略可・省略は false にした。#24 の呼び出し元の `scripts/check-reply-draft.ts` が基盤の触ってよい範囲の外のため） |
 | `provisional.ts`（新規） | `buildProvisionalSources(targetText, instruction)`、`validateProvisionalOutput(output, { targetText, instruction })`（`{ ok: true }` か `{ ok: false, reason }`）、`findUnsupportedCommitment(segments, citations)`、`COMMITMENT_PATTERNS`、`numberProvisionalCitations(output, sources)`（`{ sources, segments, known }`） |
 | `provisional-examples.ts`（新規） | 戸上さんの日本語版・英語版、名前のない依頼の `{ targetText, instruction }`。スタブ・スクリプト・Vitest・E2E で共有する |
 

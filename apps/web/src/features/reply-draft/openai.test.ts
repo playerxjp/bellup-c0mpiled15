@@ -32,6 +32,8 @@ const OUTPUT: ModelOutput = {
   projectId: "prj_pilot",
   citations: [{ id: "c1", sourceId: "src_chat", quote: "12/14にB社へ提供予定" }],
   segments: [{ text: "提供開始日は12月14日です。", citationIds: ["c1"] }],
+  provisional: null,
+  inferredContact: null,
 };
 
 const MODEL = "gpt-test-model";
@@ -89,7 +91,7 @@ describe("createOpenAIReplyGenerator", () => {
       .format;
     expect(format.schema).toMatchObject({
       type: "object",
-      required: ["projectId", "citations", "segments"],
+      required: ["projectId", "citations", "segments", "provisional", "inferredContact"],
       additionalProperties: false,
     });
     expect(format.$parseRaw(JSON.stringify(OUTPUT))).toEqual(OUTPUT);

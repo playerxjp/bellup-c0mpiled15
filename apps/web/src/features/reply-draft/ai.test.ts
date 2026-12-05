@@ -51,6 +51,8 @@ const OUTPUT: ModelOutput = {
   projectId: "prj_pilot",
   citations: [{ id: "c1", sourceId: "src_chat", quote: "12/14にB社へ提供予定" }],
   segments: [{ text: "提供開始日は12月14日です。", citationIds: ["c1"] }],
+  provisional: null,
+  inferredContact: null,
 };
 
 function fakeClient(parse: (...args: unknown[]) => Promise<unknown>) {

@@ -1,4 +1,4 @@
-import type { Db, MatchCandidates } from "./types";
+import type { CandidateProject, Db, MatchCandidates, ProjectChoice, ReplyContext } from "./types";
 
 export type MatchableContact = {
   id: string;
@@ -113,4 +113,28 @@ export async function loadMatchCandidates(
     contact: { id: contact.id, name: contact.name, title: contact.title },
     projects,
   };
+}
+
+// --- 仮の案件（docs/designdoc/provisional-reply.md の「型と関数」）。中身は #54 で実装する ---
+
+/**
+ * 組織の相手から返信対象の相手を照合し、照合の結果を返す。`organizationId` の組織のものだけを使う。
+ * 相手が一致し案件が 1 件以上なら `matched`、案件が 0 件なら `contact_only`、一致しなければ `unknown`。
+ */
+export async function loadReplyContext(_db: Db, _organizationId: string, _text: string): Promise<ReplyContext> {
+  throw new Error("not implemented");
+}
+
+/** 「既存の案件を選ぶ」の候補。`organizationId` の組織のすべての案件（クライアント名・案件名の順） */
+export async function loadProjectChoices(_db: Db, _organizationId: string): Promise<ProjectChoice[]> {
+  throw new Error("not implemented");
+}
+
+/** 「既存の案件を選ぶ」で選んだ案件と資料、そのクライアント。`organizationId` の組織の案件でなければ null */
+export async function loadOrganizationProject(
+  _db: Db,
+  _organizationId: string,
+  _projectId: string,
+): Promise<(CandidateProject & { client: { id: string; name: string } }) | null> {
+  throw new Error("not implemented");
 }

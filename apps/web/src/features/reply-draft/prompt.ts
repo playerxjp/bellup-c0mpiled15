@@ -10,10 +10,17 @@ export type ReplyPromptInput = {
   targetText: string;
   /** 返信の指示（空文字あり） */
   instruction: string;
-  client: { name: string };
-  contact: { name: string; title: string | null };
-  /** 候補の案件と資料。1 件なら AI はそれを選ぶ */
+  /** 相手が未登録なら null */
+  client: { name: string } | null;
+  /** 相手が未登録なら null */
+  contact: { name: string; title: string | null } | null;
+  /** 候補の案件と資料。1 件なら AI はそれを選ぶ。0 件なら仮の案件 */
   projects: CandidateProject[];
+  /**
+   * `projectId` を null（仮の案件）にしてよいか。初回の生成だけ true、案件を選び直したときは false。
+   * 省略は false（#24 の呼び出し元と `scripts/check-reply-draft.ts` を変えないため）
+   */
+  allowProvisional?: boolean;
 };
 
 export type ReplyPrompt = {
@@ -71,6 +78,8 @@ function renderProject(project: CandidateProject): string {
 
 /** 返信対象・指示・相手と案件・資料（種類・名前・本文と sourceId）からプロンプトを組み立てる */
 export function buildReplyPrompt(input: ReplyPromptInput): ReplyPrompt {
+  // 仮の案件（相手が未登録）のプロンプトは #55 で実装する
+  if (!input.client || !input.contact) throw new Error("not implemented");
   const contactTitle = input.contact.title ? `（${input.contact.title}）` : "";
   const user = [
     `<contact>${input.client.name} の ${input.contact.name}${contactTitle}</contact>`,

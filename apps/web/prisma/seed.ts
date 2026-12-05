@@ -5,7 +5,8 @@ import { prisma } from "../src/server/db";
 
 // 開発用 DB と PR 専用 DB にだけテストユーザーとチーム、返信案のサンプルデータを作る（bootstrap 1.6）。
 // 何度実行しても重複しない（一意の列で upsert する）。パスワードは環境変数から受け取り、リポジトリに書かない。
-// 返信案のデータは docs/designdoc/reply-draft.md の「シード」の表のとおり。すべて架空のもの。
+// 返信案のデータは docs/designdoc/reply-draft.md と docs/designdoc/provisional-reply.md の「シード」の表のとおり。
+// すべて架空のもの。
 
 const SAMPLE_ORG = { name: "サンプルチーム", slug: "sample-team" };
 /** シードのユーザーは所属しない組織。「他の組織のものは使われない」の確認に使う */
@@ -13,7 +14,7 @@ const OTHER_ORG = { name: "別のチーム", slug: "other-team" };
 
 type SourceSeed = { kind: "internal_chat" | "contract" | "proposal"; name: string; body: string };
 type ProjectSeed = { name: string; summary: string; sources: SourceSeed[] };
-type ContactSeed = { name: string; title: string; email: string; projects: string[] };
+type ContactSeed = { name: string; title: string | null; email: string; projects: string[] };
 type OrganizationSeed = { client: string; projects: ProjectSeed[]; contacts: ContactSeed[] };
 
 const SAMPLE_TEAM_DATA: OrganizationSeed = {
@@ -77,6 +78,17 @@ const SAMPLE_TEAM_DATA: OrganizationSeed = {
       projects: ["B社・パイロット導入", "B社・全社展開の検討"],
     },
   ],
+};
+
+/**
+ * 仮の案件の例（docs/designdoc/provisional-reply.md の「シード」）。戸上さんは登録済みで案件 0 件の相手。
+ * メールアドレスは src/features/reply-draft/provisional-examples.ts の英語版の返信対象と同じ。
+ * 他の組織（other-team）には入れない
+ */
+const SAMPLE_TEAM_PROVISIONAL_DATA: OrganizationSeed = {
+  client: "c0mpiled",
+  projects: [],
+  contacts: [{ name: "戸上", title: null, email: "togami@c0mpiled.example", projects: [] }],
 };
 
 const OTHER_TEAM_DATA: OrganizationSeed = {
@@ -181,6 +193,7 @@ async function main() {
   });
 
   await seedReplyDraftData(org.id, SAMPLE_TEAM_DATA);
+  await seedReplyDraftData(org.id, SAMPLE_TEAM_PROVISIONAL_DATA);
   await seedReplyDraftData(otherOrg.id, OTHER_TEAM_DATA);
   console.log("seeded reply draft sample data");
 }

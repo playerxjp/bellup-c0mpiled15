@@ -302,7 +302,7 @@ function ReplyDraftResult({
                 <Label htmlFor="reply-project-select">案件を選び直す</Label>
                 <NativeSelect
                   id="reply-project-select"
-                  value={draft.project.id}
+                  value={draft.project.id ?? ""}
                   disabled={pending}
                   onChange={(event) => onSelectProject(event.target.value)}
                 >
@@ -345,7 +345,8 @@ function ReplyDraftResult({
                       )}
                     >
                       <div className="font-medium">
-                        {refLabel(source.ref)} {SOURCE_KIND_LABELS[source.kind]}・{source.name}
+                        {refLabel(source.ref)}{" "}
+                        {source.kind ? `${SOURCE_KIND_LABELS[source.kind]}・${source.name}` : source.name}
                       </div>
                       <blockquote className="mt-2 border-l-2 pl-3 whitespace-pre-wrap text-muted-foreground">
                         {source.quote}
