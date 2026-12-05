@@ -12,7 +12,8 @@ import {
   UNREGISTERED_SENDER_EXAMPLE,
 } from "./provisional-examples";
 import type { ModelOutput } from "./schema";
-import { createStubOutput } from "./stub";
+import { createStubOutput, STUB_PENDING_KEYWORD_EN } from "./stub";
+import type { CandidateSource } from "./types";
 
 const INPUT: ReplyPromptInput = {
   targetText: "提供開始日を教えてください。",
@@ -276,5 +277,135 @@ describe("createStubOutput（仮の案件）", () => {
     expect(output?.projectId).toBe("prj_pilot");
     expect(textOf(output).startsWith("お世話になっております。")).toBe(true);
     expect(output && validateModelOutput(output, INPUT.projects).ok).toBe(true);
+  });
+});
+
+// 設計メモ（docs/designdoc/demo-english.md の「データ」）の英語のデモ用データと返信対象の例
+const EN_DEMO: ReplyPromptInput = {
+  targetText: [
+    "From: Emily Carter <emily.carter@company-b.example>",
+    "Hi, when will the pilot start, and is training included?",
+  ].join("\n"),
+  instruction: "Briefly tell her the start date and the training terms.",
+  client: { name: "Company B" },
+  contact: { name: "Emily Carter", title: "IT Administrator" },
+  projects: [
+    {
+      id: "prj_pilot_en",
+      name: "Company B - Pilot rollout",
+      summary: "Trial rollout of our SaaS for a team at Company B",
+      sources: [
+        {
+          id: "src_chat_en",
+          kind: "internal_chat",
+          name: "Internal Slack - Company B pilot",
+          body: [
+            "Alex: Environment setup for the Company B pilot is on track.",
+            "Sam: Thanks. Let's lock in the schedule.",
+            "Alex: 12/10 is our internal QA. We deliver to Company B on 12/14.",
+            "Sam: Got it. We'll schedule the training after delivery.",
+          ].join("\n"),
+        },
+        {
+          id: "src_contract_en",
+          kind: "contract",
+          name: "Signed contract - Company B pilot",
+          body: [
+            'Article 1 (Purpose) This agreement sets out the terms for the trial rollout of our SaaS to a team at Company B (the "Pilot").',
+            "Article 2 (Term) The Pilot runs for three months from the service start date.",
+            "Article 3 (Fees) The fee for the Pilot is JPY 100,000 per month (excluding tax).",
+            "Article 4 (Support) The Pilot includes one initial training session. Additional training will be quoted separately.",
+            "Article 5 (Confidentiality) Neither party will disclose the other party's information obtained through the Pilot to any third party.",
+          ].join("\n"),
+        },
+      ],
+    },
+  ],
+};
+
+describe("createStubOutput（英語。docs/designdoc/demo-english.md の「テストで AI の応答を差し替える（英語）」）", () => {
+  it("英語の返信対象には December 14（① 社内チャット）と研修 1 回（② 契約書）を英語で返し、12/10 を含まず検証を通る", () => {
+    const output = createStubOutput(EN_DEMO);
+    expect(output).toEqual({
+      projectId: "prj_pilot_en",
+      citations: [
+        { id: "c1", sourceId: "src_chat_en", quote: "We deliver to Company B on 12/14" },
+        { id: "c2", sourceId: "src_contract_en", quote: "The Pilot includes one initial training session." },
+      ],
+      segments: [
+        { text: "Dear Emily,\n\nThank you for your message.\n\n", citationIds: [] },
+        { text: "We plan to start the service on December 14.\n", citationIds: ["c1"] },
+        { text: "The pilot includes one initial training session.", citationIds: ["c2"] },
+        { text: "\n\nBest regards,", citationIds: [] },
+      ],
+      provisional: null,
+      inferredContact: null,
+    });
+    const text = textOf(output);
+    expect(text).not.toMatch(/12\/10|December 10/);
+    expect(text).not.toMatch(/[\u3040-\u30ff\u3400-\u9fff]/);
+    expect(output && validateModelOutput(output, EN_DEMO.projects).ok).toBe(true);
+
+    // 英語の日付も根拠が要る文になる（根拠を外すと検証で拒否される）
+    if (!output) return;
+    const ungrounded = {
+      ...output,
+      segments: output.segments.map((segment) => ({ ...segment, citationIds: [] })),
+    };
+    expect(validateModelOutput(ungrounded, EN_DEMO.projects).ok).toBe(false);
+  });
+
+  it("「being confirmed」を含む指示（大文字・小文字を区別しない）には日付のない英語の応答を返し、検証を通る", () => {
+    expect(STUB_PENDING_KEYWORD_EN).toBe("being confirmed");
+    for (const instruction of ["Tell them the start date is still being confirmed", "Say it is BEING CONFIRMED."]) {
+      const output = createStubOutput({ ...EN_DEMO, instruction });
+      expect(output?.projectId).toBe("prj_pilot_en");
+      expect(output?.citations).toEqual([]);
+      expect(textOf(output)).toBe(
+        "Dear Emily,\n\nThank you for your message.\n\nThe start date is still being confirmed. We will let you know once it is fixed.\n\nBest regards,",
+      );
+      expect(textOf(output)).not.toMatch(/\d/);
+      expect(output && validateModelOutput(output, EN_DEMO.projects).ok).toBe(true);
+    }
+  });
+
+  it("「__fail__」は英語の返信対象でも失敗（null）", () => {
+    expect(createStubOutput({ ...EN_DEMO, instruction: " __fail__ " })).toBeNull();
+  });
+
+  it("資料に提供日・研修がなければその文を省き、両方なければ確認中の文を返す", () => {
+    const [project] = EN_DEMO.projects as [ReplyPromptInput["projects"][number]];
+    const [chat, contract] = project.sources as [CandidateSource, CandidateSource];
+
+    const chatOnly = { ...EN_DEMO, projects: [{ ...project, sources: [chat] }] };
+    const chatOutput = createStubOutput(chatOnly);
+    expect(chatOutput?.citations.map((citation) => citation.sourceId)).toEqual(["src_chat_en"]);
+    expect(textOf(chatOutput)).toContain("We plan to start the service on December 14.\n\nBest regards,");
+    expect(chatOutput && validateModelOutput(chatOutput, chatOnly.projects).ok).toBe(true);
+
+    const contractOnly = { ...EN_DEMO, projects: [{ ...project, sources: [contract] }] };
+    const contractOutput = createStubOutput(contractOnly);
+    expect(contractOutput?.citations.map((citation) => citation.sourceId)).toEqual(["src_contract_en"]);
+    expect(textOf(contractOutput)).not.toContain("December");
+    expect(contractOutput && validateModelOutput(contractOutput, contractOnly.projects).ok).toBe(true);
+
+    const none = { ...EN_DEMO, projects: [{ ...project, sources: [] }] };
+    const noneOutput = createStubOutput(none);
+    expect(noneOutput?.citations).toEqual([]);
+    expect(textOf(noneOutput)).toContain("We are checking on your question and will get back to you shortly.");
+    expect(noneOutput && validateModelOutput(noneOutput, none.projects).ok).toBe(true);
+  });
+
+  it("相手が未登録なら差出人の行の名前の最初の語、名前がなければ宛名を書かない", () => {
+    const unregistered = createStubOutput({ ...EN_DEMO, client: null, contact: null });
+    expect(textOf(unregistered).startsWith("Dear Emily,\n\n")).toBe(true);
+
+    const nameless = createStubOutput({
+      ...EN_DEMO,
+      targetText: "Hi, when will the pilot start?",
+      client: null,
+      contact: null,
+    });
+    expect(textOf(nameless).startsWith("Thank you for your message.")).toBe(true);
   });
 });

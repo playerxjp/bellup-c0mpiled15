@@ -1,15 +1,14 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { SEED_SESSION_FILE } from "./seed-session";
+import { SEED_MEMBER_EMAIL, SEED_MEMBER_SESSION_FILE, SEED_SESSION_FILE } from "./seed-session";
 
 // メンバーとチームの画面（docs/designdoc/admin-console.md の「画面」の /admin/members・/admin/settings、issue #78）。
 // シードの owner は auth.setup.ts のセッションを使い回し、ここではログインしない。
 // シードの 2 人（owner と member）の役割は変えない。メンバーの操作は、テストの中で招待から作ったユーザー（E2E-<時刻>）で行う。
 // データを変えるテストは chromium の 1 回だけで実行する（アカウント作成・ログインの試行は IP ごとに 1 分 5 回まで）。
-// member が 404 になることも、ログインを増やさないよう、招待から作った member の役割のユーザーで確かめる。
+// member（member@example.com）は auth.setup.ts が保存したセッション（SEED_MEMBER_SESSION_FILE）を使い、ここではログインしない。
 
 const password = process.env.SEED_USER_PASSWORD;
 const ownerEmail = process.env.SEED_USER_EMAIL ?? "owner@example.com";
-const SEED_MEMBER_EMAIL = "member@example.com";
 const SAMPLE_ORG_SLUG = "sample-team";
 
 function onlyChromium(projectName: string, reason: string) {
@@ -53,7 +52,7 @@ test.describe("owner", () => {
     await expect(self.getByRole("button", { name: "外す" })).toHaveCount(0);
   });
 
-  test("招待から作った member は管理のページで 404。owner はそのユーザーを admin に変え、member に戻し、外せる", async ({
+  test("招待から作ったユーザーを admin に変え、member に戻し、外せる", async ({
     page,
     playwright,
     baseURL,
@@ -90,15 +89,6 @@ test.describe("owner", () => {
         data: { invitationId },
       });
       expect(accept.ok(), await accept.text()).toBe(true);
-
-      // member の役割のユーザーが管理のページを開くと 404（見せないページは notFound）。
-      // member@example.com でログインすると、ログインの試行が上限（IP ごとに 1 分 5 回）を超えてほかの spec が 429 になるため、
-      // アカウント作成で得た、この member のセッションで確かめる
-      for (const path of ["/admin/members", "/admin/settings"]) {
-        const response = await invitee.get(path);
-        expect(response.status(), path).toBe(404);
-        expect(await response.text(), path).toContain("ページが見つかりません");
-      }
 
       await page.goto("/admin/members");
       const row = memberRow(page, name);
@@ -178,6 +168,20 @@ test.describe("owner", () => {
         data: { data: { name: original }, organizationId },
       });
       expect(restore.ok()).toBe(true);
+    }
+  });
+});
+
+test.describe("member", () => {
+  test.use({ storageState: SEED_MEMBER_SESSION_FILE });
+
+  test("member@example.com が /admin/members と /admin/settings を開くと 404", async ({ page }) => {
+    test.skip(!password, "SEED_USER_PASSWORD が未設定");
+
+    for (const path of ["/admin/members", "/admin/settings"]) {
+      const response = await page.goto(path);
+      expect(response?.status(), path).toBe(404);
+      await expect(page.getByRole("heading", { name: "ページが見つかりません" })).toBeVisible();
     }
   });
 });

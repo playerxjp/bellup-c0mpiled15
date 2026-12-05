@@ -1,12 +1,14 @@
+import { detectReplyLanguage } from "./language";
 import type { ReplyPromptInput } from "./prompt";
 import { STUB_PROVISIONAL_COMMIT_INSTRUCTION, STUB_PROVISIONAL_INSTRUCTION } from "./provisional-examples";
 import { INSTRUCTION_SOURCE_ID, type ModelOutput, REPLY_TARGET_SOURCE_ID } from "./schema";
-import type { CandidateSource } from "./types";
+import type { CandidateProject, CandidateSource } from "./types";
 
 // テストで AI の代わりに返す固定の応答（docs/designdoc/reply-draft.md の「テストで AI の応答を差し替える」）。
 // 引用は渡された資料の本文から作るので、シードの文言が少し変わっても検証を通る。
 // 仮の案件（docs/designdoc/provisional-reply.md の「テストで AI の応答を差し替える」）では、
 // 返信対象と指示の本文から引用を作る。
+// 返信対象が英語なら英語の応答を返す（docs/designdoc/demo-english.md の「テストで AI の応答を差し替える（英語）」）。
 
 /** スタブを使うかを決める Cookie の名前。値が "1" のとき */
 export const AI_STUB_COOKIE = "bellup_ai_stub";
@@ -17,6 +19,8 @@ export const STUB_MODEL = "stub";
 export const STUB_FAIL_INSTRUCTION = "__fail__";
 /** これを含む指示には日付のない応答を返す（例「日程は確認中と伝えて」） */
 export const STUB_PENDING_KEYWORD = "確認中";
+/** 返信対象が英語のとき、これを含む指示（大文字・小文字を区別しない）には日付のない応答を返す */
+export const STUB_PENDING_KEYWORD_EN = "being confirmed";
 
 /**
  * スタブを使うか。`VERCEL_ENV` が "production" でなく、Cookie `bellup_ai_stub` が "1" のときだけ true。
@@ -37,6 +41,27 @@ const DELIVERY_DATE_PATTERN = /(\d{1,2})\/(\d{1,2})に[^。\n]*?提供/;
 /** 研修の条件（例「初回トレーニング1回を含む」） */
 const TRAINING_PATTERN = /[^。\n、]*トレーニング(\d+)回[^。\n、]*/;
 
+/**
+ * 相手への提供日（例 `We deliver to Company B on 12/14`）。社内検証の日付（`12/10 is our internal QA.`）には当たらない
+ */
+const EN_DELIVERY_DATE_PATTERN = /(?:\bWe\s+)?\bdeliver[^.\n]*?\bon (\d{1,2})\/(\d{1,2})\b/i;
+/** 研修の条件（例 `The Pilot includes one initial training session.`） */
+const EN_TRAINING_PATTERN = /\bThe\b[^.\n]*?\b(one|two|three|four|five|\d+) initial training sessions?\./i;
+const EN_MONTH_NAMES = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
 function findQuote(sources: readonly CandidateSource[], pattern: RegExp) {
   for (const source of sources) {
     const match = pattern.exec(source.body);
@@ -49,9 +74,6 @@ function honorific(contactName: string): string {
   const familyName = contactName.trim().split(/\s+/)[0] ?? contactName;
   return `${familyName}様`;
 }
-
-/** かな・漢字を含まない返信対象は英語として扱う */
-const JAPANESE_PATTERN = /[\u3040-\u30ff\u3400-\u9fff]/;
 
 /** 差出人の行（例「From: 森 <mori@example.org>」「Togami <togami@c0mpiled.example>」）の名前 */
 const SENDER_PATTERN = /^(?:From:\s*)?([^<>@\n]*?[^\s<>@:])\s*<[^<>\s@]+@[^<>\s]+>/im;
@@ -116,7 +138,7 @@ function shouldReturnProvisional(input: ReplyPromptInput, instruction: string): 
  * - `__provisional_commit__` は返信対象だけを根拠にした「参加します」を含める（サーバーの検証で拒否される）
  */
 function createProvisionalStubOutput(input: ReplyPromptInput, instruction: string): ModelOutput {
-  const english = !JAPANESE_PATTERN.test(input.targetText);
+  const english = detectReplyLanguage(input.targetText) === "en";
   const isStubInstruction =
     instruction === STUB_PROVISIONAL_INSTRUCTION || instruction === STUB_PROVISIONAL_COMMIT_INSTRUCTION;
   const requestLine = findRequestLine(input.targetText);
@@ -181,7 +203,8 @@ function createProvisionalStubOutput(input: ReplyPromptInput, instruction: strin
  * - それ以外（例「開始日と研修の条件を短く伝えて」）→ B社の例（12月14日と初回トレーニング1回、根拠 ①②）。
  *   資料に提供日・研修の条件がなければ、その文を省く。追加した資料（`attachments`）を先に、案件の資料を後に探す
  *   （docs/designdoc/reply-attachments.md の「テストで AI の応答を差し替える」）
- * 相手が未登録（`contact` が null）なら、返信対象に名前があるときだけ宛名を書く
+ * 相手が未登録（`contact` が null）なら、返信対象に名前があるときだけ宛名を書く。
+ * 返信対象が英語なら `createEnglishStubOutput` の英語の応答を返す
  */
 export function createStubOutput(input: ReplyPromptInput): ModelOutput | null {
   const instruction = input.instruction.trim();
@@ -191,6 +214,9 @@ export function createStubOutput(input: ReplyPromptInput): ModelOutput | null {
   if (!project) return null;
 
   const addressee = input.contact ? input.contact.name : findSenderName(input.targetText);
+  if (detectReplyLanguage(input.targetText) === "en") {
+    return createEnglishStubOutput(input, instruction, project, addressee);
+  }
   const greeting = {
     text: `${addressee ? `${honorific(addressee)}\n\n` : ""}お世話になっております。\n\n`,
     citationIds: [],
@@ -236,4 +262,84 @@ export function createStubOutput(input: ReplyPromptInput): ModelOutput | null {
   segments.push(closing);
 
   return { projectId: project.id, citations, segments, provisional: null, inferredContact: null };
+}
+
+function firstName(name: string): string {
+  return name.trim().split(/\s+/)[0] ?? name;
+}
+
+/**
+ * 返信対象が英語のときの応答（docs/designdoc/demo-english.md の「テストで AI の応答を差し替える（英語）」）。
+ * - `being confirmed` を含む指示 → 日付のない応答
+ * - それ以外 → 提供日（`December 14`、根拠は社内チャットの `We deliver to Company B on 12/14`）と
+ *   研修（根拠は契約書の `The Pilot includes one initial training session.`）。資料になければその文を省く
+ * 宛名は相手の名前の最初の語（`Dear Emily,`）。名前がなければ宛名を書かない
+ */
+function createEnglishStubOutput(
+  input: ReplyPromptInput,
+  instruction: string,
+  project: CandidateProject,
+  addressee: string | null,
+): ModelOutput {
+  const greeting = {
+    text: `${addressee ? `Dear ${firstName(addressee)},\n\n` : ""}Thank you for your message.\n\n`,
+    citationIds: [],
+  };
+  const closing = { text: "\n\nBest regards,", citationIds: [] };
+
+  if (instruction.toLowerCase().includes(STUB_PENDING_KEYWORD_EN)) {
+    return {
+      projectId: project.id,
+      citations: [],
+      segments: [
+        greeting,
+        {
+          text: "The start date is still being confirmed. We will let you know once it is fixed.",
+          citationIds: [],
+        },
+        closing,
+      ],
+      provisional: null,
+      inferredContact: null,
+    };
+  }
+
+  const citations: ModelOutput["citations"] = [];
+  const sentences: ModelOutput["segments"] = [];
+
+  const sources = [...(input.attachments ?? []), ...project.sources];
+  const delivery = findQuote(sources, EN_DELIVERY_DATE_PATTERN);
+  const monthName = delivery ? EN_MONTH_NAMES[Number(delivery.match[1]) - 1] : undefined;
+  if (delivery && monthName) {
+    const [quote, , day] = delivery.match;
+    citations.push({ id: "c1", sourceId: delivery.source.id, quote });
+    sentences.push({ text: `We plan to start the service on ${monthName} ${Number(day)}.`, citationIds: ["c1"] });
+  }
+
+  const training = findQuote(sources, EN_TRAINING_PATTERN);
+  if (training) {
+    const [quote, count = ""] = training.match;
+    const plural = /^(?:one|1)$/i.test(count) ? "" : "s";
+    citations.push({ id: "c2", sourceId: training.source.id, quote });
+    sentences.push({
+      text: `The pilot includes ${count.toLowerCase()} initial training session${plural}.`,
+      citationIds: ["c2"],
+    });
+  }
+
+  if (sentences.length === 0) {
+    sentences.push({ text: "We are checking on your question and will get back to you shortly.", citationIds: [] });
+  }
+  // 文は行で区切る（設計メモの応答の例）
+  const segments = sentences.map((sentence, index) =>
+    index < sentences.length - 1 ? { ...sentence, text: `${sentence.text}\n` } : sentence,
+  );
+
+  return {
+    projectId: project.id,
+    citations,
+    segments: [greeting, ...segments, closing],
+    provisional: null,
+    inferredContact: null,
+  };
 }
