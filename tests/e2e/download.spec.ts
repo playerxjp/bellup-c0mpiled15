@@ -3,11 +3,11 @@ import { SEED_SESSION_FILE } from "./seed-session";
 
 // デスクトップアプリのダウンロードのページ（docs/designdoc/admin-console.md の「画面」の /download、issue #84）。
 // 版番号とリンクは配布があるかどうかで変わるので、「ダウンロード」のリンクか「まだ配布していません」のどちらかを確かめる。
-// パスワードは環境変数 SEED_USER_PASSWORD から受け取り、リポジトリに書かない。
+// ログインは auth.setup.ts が保存したシードのユーザーのセッションを使い回す（試行は IP ごとに 1 分 5 回まで。
+// member で別にログインすると Preview の E2E 全体で上限を超えるため）。役割を問わず開けることは
+// server/auth/context.test.ts の requireMemberPage で確かめている。
 
 const password = process.env.SEED_USER_PASSWORD;
-/** シードの member（apps/web/prisma/seed.ts。パスワードは owner と同じ） */
-const SEED_MEMBER_EMAIL = "member@example.com";
 
 /** 見出し・初回の開き方（macOS 15 以降と 14 以前）・⌘⇧B の説明・配布の状態が出ていて、/reply へのリンクが無い */
 async function expectDownloadPage(page: Page) {
@@ -45,28 +45,11 @@ test("未ログインで /download を開くと /login?next=/download に移る"
   await expect(page).toHaveURL(/\/login\?next=(%2F|\/)download$/);
 });
 
-test.describe("シードの owner", () => {
+test.describe("シードのユーザー", () => {
   test.use({ storageState: SEED_SESSION_FILE });
 
   test("/download に見出し・初回の開き方・⌘⇧B の説明・配布の状態が出て、/reply へのリンクが無い", async ({ page }) => {
     test.skip(!password, "SEED_USER_PASSWORD が未設定");
-    await page.goto("/download");
-    await expectDownloadPage(page);
-  });
-});
-
-test.describe("シードの member", () => {
-  // ログインの試行は IP ごとに 1 分 5 回までなので、member のログインはデスクトップの 1 回だけにする
-  test("member も /download を開ける", async ({ page, baseURL }, testInfo) => {
-    test.skip(!password, "SEED_USER_PASSWORD が未設定");
-    test.skip(testInfo.project.name !== "chromium", "ログインの回数を抑えるため chromium だけで確かめる");
-
-    const response = await page.request.post("/api/auth/sign-in/email", {
-      headers: { origin: baseURL ?? "" },
-      data: { email: SEED_MEMBER_EMAIL, password },
-    });
-    expect(response.status()).toBe(200);
-
     await page.goto("/download");
     await expectDownloadPage(page);
   });
