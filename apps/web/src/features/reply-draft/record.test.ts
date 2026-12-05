@@ -2,6 +2,15 @@ import { describe, expect, it, vi } from "vitest";
 import { NON_SOURCE_ORIGIN_NAMES, type ReplyDraftRecord, recordReplyCopy, saveReplyDraft } from "./record";
 import type { Db } from "./types";
 
+/** 偽の DB に、同じ DB を渡して関数を呼ぶだけの `$transaction` を足す */
+function withTransaction<T extends object>(fake: T) {
+  const db = { ...fake, $transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(db)) };
+  return db as unknown as Db & { $transaction: ReturnType<typeof vi.fn> };
+}
+
+/** `reply_draft` を作るときに返す列（追加した資料の行の id は、引用の行に書くため） */
+const savedSelect = { id: true, attachments: { select: { id: true, position: true } } };
+
 const record: ReplyDraftRecord = {
   organizationId: "org-sample",
   userId: "user-1",
@@ -48,7 +57,7 @@ const record: ReplyDraftRecord = {
 describe("saveReplyDraft", () => {
   it("写しの列・参照したソース・sourceCount を保存し、id を返す", async () => {
     const create = vi.fn(async () => ({ id: "draft-1" }));
-    const db = { replyDraft: { create } } as unknown as Db;
+    const db = withTransaction({ replyDraft: { create } });
 
     expect(await saveReplyDraft(db, record)).toEqual({ id: "draft-1" });
     expect(create).toHaveBeenCalledWith({
@@ -95,13 +104,13 @@ describe("saveReplyDraft", () => {
           ],
         },
       },
-      select: { id: true },
+      select: savedSelect,
     });
   });
 
   it("参照したソースがなければ sourceCount は 0", async () => {
     const create = vi.fn(async () => ({ id: "draft-2" }));
-    const db = { replyDraft: { create } } as unknown as Db;
+    const db = withTransaction({ replyDraft: { create } });
 
     await saveReplyDraft(db, { ...record, sources: [], segments: [{ text: "確認中です。", refs: [] }] });
 
@@ -169,7 +178,7 @@ describe("saveReplyDraft（仮の案件）", () => {
       contact: { create: vi.fn(), upsert: vi.fn(), update: vi.fn() },
       project: { create: vi.fn(), upsert: vi.fn(), update: vi.fn() },
     };
-    const db = { replyDraft: { create }, ...writes } as unknown as Db;
+    const db = withTransaction({ replyDraft: { create }, ...writes });
     return { db, create, writes };
   }
 
@@ -223,7 +232,7 @@ describe("saveReplyDraft（仮の案件）", () => {
           ],
         },
       },
-      select: { id: true },
+      select: savedSelect,
     });
   });
 
@@ -323,6 +332,253 @@ describe("saveReplyDraft（仮の案件）", () => {
     expect(create).toHaveBeenCalledTimes(2);
     for (const table of Object.values(writes)) {
       for (const method of Object.values(table)) expect(method).not.toHaveBeenCalled();
+    }
+  });
+});
+
+/** B社の例に、貼り付けた会話と 3 ページの PDF を追加した記録。①は貼り付けた会話、②は PDF の 3 ページ目 */
+const attachmentRecord: ReplyDraftRecord = {
+  ...record,
+  sources: [
+    {
+      ref: 1,
+      origin: "source",
+      sourceId: null,
+      kind: "internal_chat",
+      name: "貼り付けた会話 1",
+      quote: "12/14にB社へ提供予定",
+      attachment: { position: 1, page: null },
+    },
+    {
+      ref: 2,
+      origin: "source",
+      sourceId: null,
+      kind: "contract",
+      name: "契約書.pdf",
+      quote: "初回トレーニング1回を含む。",
+      attachment: { position: 2, page: 3 },
+    },
+    {
+      ref: 3,
+      origin: "source",
+      sourceId: "source-contract",
+      kind: "contract",
+      name: "締結済み契約書・B社パイロット",
+      quote: "月額100,000円",
+    },
+  ],
+  attachments: [
+    {
+      position: 1,
+      method: "paste",
+      kind: "internal_chat",
+      name: "貼り付けた会話 1",
+      body: "山本: 12/10は社内検証、12/14にB社へ提供予定。",
+      fileFormat: null,
+      fileSize: null,
+      pageOffsets: [],
+      cited: true,
+    },
+    {
+      position: 2,
+      method: "file",
+      kind: "contract",
+      name: "契約書.pdf",
+      body: "第1条\n\n第2条\n\n初回トレーニング1回を含む。",
+      fileFormat: "pdf",
+      fileSize: 12_345,
+      pageOffsets: [0, 5, 10],
+      cited: true,
+    },
+    {
+      position: 3,
+      method: "file",
+      kind: "proposal",
+      name: "提案書.docx",
+      body: "全社展開の提案。",
+      fileFormat: "docx",
+      fileSize: 2_000,
+      pageOffsets: [],
+      cited: false,
+    },
+  ],
+};
+
+describe("saveReplyDraft（追加した資料）", () => {
+  function createFakeDb() {
+    const calls: string[] = [];
+    const create = vi.fn(async () => {
+      calls.push("replyDraft.create");
+      return {
+        id: "draft-attachments",
+        attachments: [
+          { id: "attachment-row-1", position: 1 },
+          { id: "attachment-row-2", position: 2 },
+          { id: "attachment-row-3", position: 3 },
+        ],
+      };
+    });
+    const createMany = vi.fn(async () => {
+      calls.push("replyDraftSource.createMany");
+      return { count: 2 };
+    });
+    const db = withTransaction({ replyDraft: { create }, replyDraftSource: { createMany } });
+    return { db, calls, create, createMany };
+  }
+
+  it("同じトランザクションで、送られた資料ごとに reply_draft_attachment を書き、引用に attachmentId・page を書く", async () => {
+    const { db, calls, create, createMany } = createFakeDb();
+
+    expect(await saveReplyDraft(db, attachmentRecord)).toEqual({ id: "draft-attachments" });
+
+    expect(db.$transaction).toHaveBeenCalledTimes(1);
+    expect(calls).toEqual(["replyDraft.create", "replyDraftSource.createMany"]);
+    expect(create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        // 追加した資料からの引用も数える
+        sourceCount: 3,
+        sources: {
+          create: [
+            {
+              ref: 3,
+              origin: "source",
+              sourceId: "source-contract",
+              kind: "contract",
+              name: "締結済み契約書・B社パイロット",
+              quote: "月額100,000円",
+            },
+          ],
+        },
+        attachments: {
+          create: [
+            {
+              position: 1,
+              method: "paste",
+              kind: "internal_chat",
+              name: "貼り付けた会話 1",
+              body: "山本: 12/10は社内検証、12/14にB社へ提供予定。",
+              fileFormat: null,
+              fileSize: null,
+              pageOffsets: [],
+              cited: true,
+            },
+            {
+              position: 2,
+              method: "file",
+              kind: "contract",
+              name: "契約書.pdf",
+              body: "第1条\n\n第2条\n\n初回トレーニング1回を含む。",
+              fileFormat: "pdf",
+              fileSize: 12_345,
+              pageOffsets: [0, 5, 10],
+              cited: true,
+            },
+            {
+              position: 3,
+              method: "file",
+              kind: "proposal",
+              name: "提案書.docx",
+              body: "全社展開の提案。",
+              fileFormat: "docx",
+              fileSize: 2_000,
+              pageOffsets: [],
+              cited: false,
+            },
+          ],
+        },
+      }),
+      select: savedSelect,
+    });
+    expect(createMany).toHaveBeenCalledWith({
+      data: [
+        {
+          replyDraftId: "draft-attachments",
+          ref: 1,
+          origin: "source",
+          sourceId: null,
+          attachmentId: "attachment-row-1",
+          kind: "internal_chat",
+          name: "貼り付けた会話 1",
+          quote: "12/14にB社へ提供予定",
+          page: null,
+        },
+        {
+          replyDraftId: "draft-attachments",
+          ref: 2,
+          origin: "source",
+          sourceId: null,
+          attachmentId: "attachment-row-2",
+          kind: "contract",
+          name: "契約書.pdf",
+          quote: "初回トレーニング1回を含む。",
+          page: 3,
+        },
+      ],
+    });
+  });
+
+  it("sourceId と attachmentId はどちらか一方: 登録済みの資料の行は attachmentId を持たず、追加した資料の行は sourceId が null", async () => {
+    const { db, create, createMany } = createFakeDb();
+
+    await saveReplyDraft(db, attachmentRecord);
+
+    const sourceRows = (create.mock.calls[0] as unknown as [{ data: { sources: { create: object[] } } }])[0].data
+      .sources.create;
+    for (const row of sourceRows) expect(row).not.toHaveProperty("attachmentId");
+    const attachmentRows = (createMany.mock.calls[0] as unknown as [{ data: Record<string, unknown>[] }])[0].data;
+    for (const row of attachmentRows) {
+      expect(row.sourceId).toBeNull();
+      expect(row.attachmentId).toEqual(expect.any(String));
+    }
+  });
+
+  it("追加した資料が引用されなくても資料の行は書き、引用の行は追加で書かない", async () => {
+    const { db, create, createMany } = createFakeDb();
+
+    await saveReplyDraft(db, {
+      ...attachmentRecord,
+      sources: record.sources,
+      attachments: attachmentRecord.attachments?.map((attachment) => ({ ...attachment, cited: false })),
+    });
+
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          sourceCount: 2,
+          attachments: {
+            create: [
+              expect.objectContaining({ position: 1, cited: false }),
+              expect.objectContaining({ position: 2, cited: false }),
+              expect.objectContaining({ position: 3, cited: false }),
+            ],
+          },
+        }),
+      }),
+    );
+    expect(createMany).not.toHaveBeenCalled();
+  });
+
+  it("追加した資料がなければ reply_draft_attachment を書かない", async () => {
+    const { db, create, createMany } = createFakeDb();
+
+    await saveReplyDraft(db, { ...record, attachments: [] });
+
+    const data = (create.mock.calls[0] as unknown as [{ data: Record<string, unknown> }])[0].data;
+    expect(data).not.toHaveProperty("attachments");
+    expect(createMany).not.toHaveBeenCalled();
+  });
+
+  it("sourceId と attachment の両方を持つ引用・送られていない資料を引用した値は保存せず、例外にする", async () => {
+    const [first, ...rest] = attachmentRecord.sources;
+
+    for (const sources of [
+      [{ ...first, sourceId: "source-chat" }, ...rest],
+      [{ ...first, attachment: { position: 4, page: null } }, ...rest],
+    ]) {
+      const { db, create, createMany } = createFakeDb();
+      await expect(saveReplyDraft(db, { ...attachmentRecord, sources })).rejects.toThrow();
+      expect(create).not.toHaveBeenCalled();
+      expect(createMany).not.toHaveBeenCalled();
     }
   });
 });

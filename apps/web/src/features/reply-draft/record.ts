@@ -79,50 +79,100 @@ export const NON_SOURCE_ORIGIN_NAMES = {
 
 /**
  * 参照したソースを保存する行にする。返信対象・指示は `sourceId`・`kind` を null、名前を「返信対象」「返信の指示」にする。
- * 登録済みの資料（`origin = source`）で `kind` が null なら例外を投げる
+ * 登録済みの資料・追加した資料（`origin = source`）で `kind` が null なら例外を投げる。
+ * 追加した資料からの引用は `sourceId` を null にし、`attachment` に追加した順と PDF のページ番号を持つ
  */
-function toSourceRow({ ref, origin, sourceId, kind, name, quote }: ReplyDraftRecord["sources"][number]) {
+function toSourceRow(
+  { ref, origin, sourceId, kind, name, quote, attachment }: ReplyDraftRecord["sources"][number],
+  positions: ReadonlySet<number>,
+) {
   if (origin === "source") {
     if (kind === null) throw new Error(`reply draft source ${ref} has origin "source" but no kind`);
-    return { ref, origin, sourceId, kind, name, quote };
+    if (!attachment) return { row: { ref, origin, sourceId, kind, name, quote }, attachment: null };
+    // sourceId と attachmentId はどちらか一方（docs/designdoc/reply-attachments.md の「データ」）
+    if (sourceId !== null) throw new Error(`reply draft source ${ref} has both sourceId and attachment`);
+    if (!positions.has(attachment.position)) {
+      throw new Error(`reply draft source ${ref} cites attachment ${attachment.position}, which is not in attachments`);
+    }
+    return { row: { ref, origin, kind, name, quote, page: attachment.page }, attachment };
   }
-  return { ref, origin, sourceId: null, kind: null, name: NON_SOURCE_ORIGIN_NAMES[origin], quote };
+  return {
+    row: { ref, origin, sourceId: null, kind: null, name: NON_SOURCE_ORIGIN_NAMES[origin], quote },
+    attachment: null,
+  };
 }
 
 /**
- * 返信案と参照したソースを保存する。`reply_draft` と `reply_draft_source` だけに書き、
- * 仮の案件・推測した相手を `client`・`contact`・`project` のテーブルには作らない
+ * 返信案と参照したソース・追加した資料を同じトランザクションで保存する。`reply_draft`・`reply_draft_source`・
+ * `reply_draft_attachment` だけに書き、仮の案件・推測した相手を `client`・`contact`・`project` のテーブルには作らない
  */
 export async function saveReplyDraft(db: Db, record: ReplyDraftRecord): Promise<{ id: string }> {
-  // 書き込む前に検証し、kind のない資料を 1 行も保存しない
-  const sources = record.sources.map(toSourceRow);
+  const attachments = record.attachments ?? [];
+  const positions = new Set(attachments.map((attachment) => attachment.position));
+  // 書き込む前に検証し、kind のない資料や、どちらの資料か決まらない引用を 1 行も保存しない
+  const rows = record.sources.map((source) => toSourceRow(source, positions));
+  const sourceRows = rows.flatMap(({ row, attachment }) => (attachment ? [] : [row]));
+  const attachmentRows = rows.flatMap(({ row, attachment }) => (attachment ? [{ row, attachment }] : []));
 
-  return db.replyDraft.create({
-    data: {
-      organizationId: record.organizationId,
-      userId: record.userId,
-      matchStatus: record.matchStatus,
-      contactId: record.contactId,
-      projectId: record.projectId,
-      clientName: record.clientName,
-      contactName: record.contactName,
-      contactTitle: record.contactTitle,
-      contactInferred: record.contactInferred,
-      projectName: record.projectName,
-      projectSummary: record.projectSummary,
-      targetText: record.targetText,
-      instruction: record.instruction,
-      generatedSegments: toJsonSegments(record.segments),
-      generatedText: record.generatedText,
-      // null は書かず、列の既定（NULL）に任せる（Prisma の Json? には null を直接渡せない）
-      ...(record.knownItems !== null && { knownItems: toJsonSegments(record.knownItems) }),
-      ...(record.pendingItems !== null && { pendingItems: [...record.pendingItems] }),
-      // 資料の根拠の件数（#24 の「資料の根拠を含む割合」の意味を変えないよう、返信対象・指示は数えない）
-      sourceCount: sources.filter((source) => source.origin === "source").length,
-      model: record.model,
-      sources: { create: sources },
-    },
-    select: { id: true },
+  return db.$transaction(async (tx) => {
+    const draft = await tx.replyDraft.create({
+      data: {
+        organizationId: record.organizationId,
+        userId: record.userId,
+        matchStatus: record.matchStatus,
+        contactId: record.contactId,
+        projectId: record.projectId,
+        clientName: record.clientName,
+        contactName: record.contactName,
+        contactTitle: record.contactTitle,
+        contactInferred: record.contactInferred,
+        projectName: record.projectName,
+        projectSummary: record.projectSummary,
+        targetText: record.targetText,
+        instruction: record.instruction,
+        generatedSegments: toJsonSegments(record.segments),
+        generatedText: record.generatedText,
+        // null は書かず、列の既定（NULL）に任せる（Prisma の Json? には null を直接渡せない）
+        ...(record.knownItems !== null && { knownItems: toJsonSegments(record.knownItems) }),
+        ...(record.pendingItems !== null && { pendingItems: [...record.pendingItems] }),
+        // 資料の根拠の件数（#24 の「資料の根拠を含む割合」の意味を変えないよう、返信対象・指示は数えない）。
+        // 追加した資料からの引用も数える
+        sourceCount: rows.filter(({ row }) => row.origin === "source").length,
+        model: record.model,
+        sources: { create: sourceRows },
+        ...(attachments.length > 0 && {
+          attachments: {
+            create: attachments.map((attachment) => ({
+              position: attachment.position,
+              method: attachment.method,
+              kind: attachment.kind,
+              name: attachment.name,
+              body: attachment.body,
+              fileFormat: attachment.fileFormat,
+              fileSize: attachment.fileSize,
+              pageOffsets: [...attachment.pageOffsets],
+              cited: attachment.cited,
+            })),
+          },
+        }),
+      },
+      select: { id: true, attachments: { select: { id: true, position: true } } },
+    });
+
+    // 追加した資料からの引用は、資料の行の id が決まってから書く
+    if (attachmentRows.length > 0) {
+      const attachmentIds = new Map(draft.attachments.map(({ id, position }) => [position, id]));
+      await tx.replyDraftSource.createMany({
+        data: attachmentRows.map(({ row, attachment }) => {
+          const attachmentId = attachmentIds.get(attachment.position);
+          if (attachmentId === undefined)
+            throw new Error(`reply draft attachment ${attachment.position} was not saved`);
+          return { ...row, replyDraftId: draft.id, sourceId: null, attachmentId };
+        }),
+      });
+    }
+
+    return { id: draft.id };
   });
 }
 
