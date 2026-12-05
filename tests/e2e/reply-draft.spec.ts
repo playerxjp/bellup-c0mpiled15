@@ -156,7 +156,7 @@ test.describe("ログイン後", () => {
     await expect(page.getByText("この返信で参照したソース")).toHaveCount(0);
   });
 
-  test("田中さんの例で案件を選び直して作り直せ、別のチームの案件は出ない。一致しない返信対象では理由が出る", {
+  test("田中さんの例で案件を選び直して作り直せ、別のチームの案件は出ない。一致しない返信対象では仮の案件になる", {
     tag: "@seed",
   }, async ({ page }) => {
     await page.goto("/reply");
@@ -175,10 +175,11 @@ test.describe("ログイン後", () => {
     await expect(page.getByTestId("reply-segments")).toContainText("確認中");
     await expect(page.getByText("別チームの案件")).toHaveCount(0);
 
-    // 一致する相手がいない返信対象
+    // 一致する相手がいない返信対象は、理由を出さずに仮の案件で作る（docs/designdoc/provisional-reply.md）
     await targetField(page).fill("From: 山田 太郎 <yamada@unknown.example>\n見積もりをお願いします。");
     await targetField(page).press("Control+Enter");
-    await expect(page.getByRole("alert").filter({ hasText: "登録済みの案件が見つかりません" })).toBeVisible();
+    await expect(page.getByTestId("reply-provisional-notice")).toHaveText("登録済みの案件はありません（仮の案件）");
+    await expect(page.getByText("登録済みの案件が見つかりません")).toHaveCount(0);
   });
 
   test("20,001 文字で理由が出る。スタブの失敗で理由が出て、入力が残る", { tag: "@seed" }, async ({ page }) => {

@@ -1,8 +1,10 @@
 import Anthropic, { AnthropicError, APIConnectionTimeoutError, APIError } from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import { withAttachmentSources } from "./attachments/sources";
 import { type ModelOutputInvalidReason, validateModelOutput } from "./citations";
 import { createOpenAIReplyGenerator, lazyOpenAIClient, type OpenAIReplyClient, resolveOpenAIModel } from "./openai";
 import { buildReplyPrompt, type ReplyPromptInput } from "./prompt";
+import { type ProvisionalOutputInvalidReason, validateProvisionalOutput } from "./provisional";
 import { type ModelOutput, modelOutputSchema } from "./schema";
 import { createStubOutput, STUB_MODEL } from "./stub";
 import type { CandidateProject, ReplyGeneration, ReplyGenerationFailure } from "./types";
@@ -149,4 +151,49 @@ export async function generateCheckedReply(generator: ReplyGenerator, input: Rep
   const validation = validateModelOutput(generation.output, input.projects);
   if (!validation.ok) return { ok: false, reason: "generation_failed", cause: validation.reason };
   return { ok: true, output: generation.output, model: generation.model, project: validation.project };
+}
+
+export type CheckedDraft =
+  | (Extract<CheckedReply, { ok: true }> & { matchStatus: "matched" })
+  | { ok: true; matchStatus: "provisional"; output: ModelOutput; model: string }
+  | {
+      ok: false;
+      reason: "generation_failed";
+      /** 記録・ログのための内訳。利用者には見せない */
+      cause: ReplyGenerationFailure | ModelOutputInvalidReason | ProvisionalOutputInvalidReason;
+    };
+
+/**
+ * 仮の案件（docs/designdoc/provisional-reply.md の「サーバーでの検証（仮の案件）」）を含めて生成し、検証する。
+ * `allowProvisional` が true（初回の生成）で `projectId` が null なら `validateProvisionalOutput`、
+ * それ以外は #24 の `validateModelOutput` で検証する。`allowProvisional` が false（案件を選び直したとき）の
+ * `projectId` が null の出力は、候補の案件にないので `unknown_project` で生成の失敗になる。
+ * 追加した資料（`attachments`）は、#24 の検証では候補の各案件の資料の後ろに並べる（返す `project.sources` にも並ぶ。
+ * docs/designdoc/reply-attachments.md の「AI」）。仮の案件では引用できるのは返信対象と指示だけのまま。
+ */
+export async function generateCheckedDraft(generator: ReplyGenerator, input: ReplyPromptInput): Promise<CheckedDraft> {
+  const generation = await generator.generate(input);
+  if (!generation.ok) return { ok: false, reason: "generation_failed", cause: generation.reason };
+
+  if (generation.output.projectId === null && input.allowProvisional === true) {
+    const validation = validateProvisionalOutput(generation.output, {
+      targetText: input.targetText,
+      instruction: input.instruction,
+    });
+    if (!validation.ok) return { ok: false, reason: "generation_failed", cause: validation.reason };
+    return { ok: true, matchStatus: "provisional", output: generation.output, model: generation.model };
+  }
+
+  const validation = validateModelOutput(
+    generation.output,
+    withAttachmentSources(input.projects, input.attachments ?? []),
+  );
+  if (!validation.ok) return { ok: false, reason: "generation_failed", cause: validation.reason };
+  return {
+    ok: true,
+    matchStatus: "matched",
+    output: generation.output,
+    model: generation.model,
+    project: validation.project,
+  };
 }
