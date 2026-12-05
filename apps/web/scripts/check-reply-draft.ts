@@ -19,7 +19,8 @@ import type { CandidateProject } from "../src/features/reply-draft/types";
 //   OPENAI_API_KEY=... pnpm --filter web exec tsx scripts/check-reply-draft.ts
 //   AI_PROVIDER=anthropic ANTHROPIC_API_KEY=... pnpm --filter web exec tsx scripts/check-reply-draft.ts
 //
-// 入力はシード（prisma/seed.ts）と同じ B社の例。DB は使わない。日本語 2 例と英語 1 例を 3 回ずつ生成する。
+// 入力はシード（prisma/seed.ts）と同じ B社の例と、英語のデモ用データ（docs/designdoc/demo-english.md の「データ」の
+// Company B・Emily Carter）。DB は使わない。日本語 2 例と英語 3 例を 3 回ずつ生成する。
 
 const RUNS_PER_CASE = 3;
 
@@ -78,11 +79,76 @@ const EN_TARGET = [
   "and whether training is included in the contract?",
 ].join("\n");
 
+// 英語のデモ用データ（docs/designdoc/demo-english.md の「データ」）
+const EN_PILOT: CandidateProject = {
+  id: "prj_pilot_en",
+  name: "Company B - Pilot rollout",
+  summary: "Trial rollout of our SaaS for a team at Company B",
+  sources: [
+    {
+      id: "src_chat_en",
+      kind: "internal_chat",
+      name: "Internal Slack - Company B pilot",
+      body: [
+        "Alex: Environment setup for the Company B pilot is on track.",
+        "Sam: Thanks. Let's lock in the schedule.",
+        "Alex: 12/10 is our internal QA. We deliver to Company B on 12/14.",
+        "Sam: Got it. We'll schedule the training after delivery.",
+      ].join("\n"),
+    },
+    {
+      id: "src_contract_en",
+      kind: "contract",
+      name: "Signed contract - Company B pilot",
+      body: [
+        'Article 1 (Purpose) This agreement sets out the terms for the trial rollout of our SaaS to a team at Company B (the "Pilot").',
+        "Article 2 (Term) The Pilot runs for three months from the service start date.",
+        "Article 3 (Fees) The fee for the Pilot is JPY 100,000 per month (excluding tax).",
+        "Article 4 (Support) The Pilot includes one initial training session. Additional training will be quoted separately.",
+        "Article 5 (Confidentiality) Neither party will disclose the other party's information obtained through the Pilot to any third party.",
+      ].join("\n"),
+    },
+  ],
+};
+
+const EN_ROLLOUT: CandidateProject = {
+  id: "prj_rollout_en",
+  name: "Company B - Company-wide rollout",
+  summary: "Evaluating a company-wide rollout of our SaaS at Company B",
+  sources: [
+    {
+      id: "src_proposal_en",
+      kind: "proposal",
+      name: "Proposal - Company B company-wide rollout",
+      body: [
+        "Rollout plan for all of Company B.",
+        "Covers about 300 people across all departments.",
+        "Roll out department by department based on the pilot results.",
+        "Monthly pricing based on the number of users.",
+      ].join("\n"),
+    },
+  ],
+};
+
+const EN_DEMO_BASE = {
+  client: { name: "Company B" },
+  contact: { name: "Emily Carter", title: "IT Administrator" },
+  projects: [EN_PILOT],
+} satisfies Omit<ReplyPromptInput, "targetText" | "instruction">;
+
+/** デモの返信対象の例（docs/designdoc/demo-english.md の「データ」） */
+const EN_DEMO_TARGET = [
+  "From: Emily Carter <emily.carter@company-b.example>",
+  "Hi, when will the pilot start, and is training included?",
+].join("\n");
+
 type Check = { label: string; test: (text: string) => boolean };
 
 const has = (label: string, pattern: RegExp): Check => ({ label, test: (text) => pattern.test(text) });
 const hasNot = (label: string, pattern: RegExp): Check => ({ label, test: (text) => !pattern.test(text) });
 const KANA = /[぀-ヿ]/;
+const DECEMBER_14 = /\b(?:December|Dec\.?)\s+14|\b14(?:th)?\s+(?:of\s+)?(?:December|Dec)\b|12\/14/i;
+const DECEMBER_10 = /\b(?:December|Dec\.?)\s+10|\b10(?:th)?\s+(?:of\s+)?(?:December|Dec)\b|12\/10/i;
 
 const CASES: { name: string; input: ReplyPromptInput; checks: Check[] }[] = [
   {
@@ -108,15 +174,38 @@ const CASES: { name: string; input: ReplyPromptInput; checks: Check[] }[] = [
     name: "英語・指示なし",
     input: { ...BASE, targetText: EN_TARGET, instruction: "" },
     checks: [
-      has(
-        "14 日（December 14）が入る",
-        /\b(?:December|Dec\.?)\s+14|\b14(?:th)?\s+(?:of\s+)?(?:December|Dec)\b|12\/14/i,
-      ),
+      has("14 日（December 14）が入る", DECEMBER_14),
       has("初回トレーニングが入る", /training/i),
-      hasNot(
-        "10 日（December 10）が入らない",
-        /\b(?:December|Dec\.?)\s+10|\b10(?:th)?\s+(?:of\s+)?(?:December|Dec)\b|12\/10/i,
-      ),
+      hasNot("10 日（December 10）が入らない", DECEMBER_10),
+      hasNot("英語で書く（かなを含まない）", KANA),
+    ],
+  },
+  {
+    name: "英語のデモ・開始日と研修",
+    input: {
+      ...EN_DEMO_BASE,
+      projects: [EN_PILOT, EN_ROLLOUT],
+      targetText: EN_DEMO_TARGET,
+      instruction: "Briefly tell her the start date and the training terms.",
+    },
+    checks: [
+      has("14 日（December 14）が入る", DECEMBER_14),
+      has("研修 1 回（one initial training session）が入る", /\b(?:one|1)\b[^.]*\btraining\b/i),
+      hasNot("10 日（December 10）が入らない", DECEMBER_10),
+      hasNot("社内検証（internal QA）が入らない", /internal QA/i),
+      hasNot("英語で書く（かなを含まない）", KANA),
+    ],
+  },
+  {
+    name: "英語のデモ・日程は確認中",
+    input: {
+      ...EN_DEMO_BASE,
+      targetText: EN_DEMO_TARGET,
+      instruction: "Tell them the start date is still being confirmed.",
+    },
+    checks: [
+      hasNot("日付が入らない", /\b(?:December|Dec\.?)\s+\d|\d+\/\d+/i),
+      has("「being confirmed」が入る", /being confirmed/i),
       hasNot("英語で書く（かなを含まない）", KANA),
     ],
   },
