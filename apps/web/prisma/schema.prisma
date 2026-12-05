@@ -262,15 +262,15 @@ model Source {
 
 /// 生成した返信案の記録。相手・案件・資料が後で編集・削除されても内容が変わらないよう、表示したものの写しを持つ
 model ReplyDraft {
-  id                String                @id @default(cuid())
+  id                String                 @id @default(cuid())
   organizationId    String
-  organization      Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization      Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   userId            String?
-  user              User?                 @relation(fields: [userId], references: [id], onDelete: SetNull)
+  user              User?                  @relation(fields: [userId], references: [id], onDelete: SetNull)
   contactId         String?
-  contact           Contact?              @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  contact           Contact?               @relation(fields: [contactId], references: [id], onDelete: SetNull)
   projectId         String?
-  project           Project?              @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  project           Project?               @relation(fields: [projectId], references: [id], onDelete: SetNull)
   clientName        String? // 以下 5 列は生成した時点の写し。clientName・contactName の NULL = 不明（相手が未登録で読み取れなかった）
   contactName       String?
   contactTitle      String?
@@ -282,13 +282,14 @@ model ReplyDraft {
   generatedText     String // 番号を除いた返信案
   sourceCount       Int // 参照したソースの件数
   model             String // 応答したモデル（スタブは "stub"）
-  matchStatus       ReplyDraftMatchStatus @default(matched)
-  contactInferred   Boolean               @default(false) // クライアント名・相手の名前・立場が AI の推測か
+  matchStatus       ReplyDraftMatchStatus  @default(matched)
+  contactInferred   Boolean                @default(false) // クライアント名・相手の名前・立場が AI の推測か
   knownItems        Json? // 分かっていること { text, refs }[]。仮の案件のときだけ
   pendingItems      Json? // 確認待ち string[]。仮の案件のときだけ
   sources           ReplyDraftSource[]
   copies            ReplyDraftCopy[]
-  createdAt         DateTime              @default(now())
+  attachments       ReplyDraftAttachment[] // 返信で追加した参考資料（#28）。リレーションの逆側だけ
+  createdAt         DateTime               @default(now())
 
   @@index([organizationId, createdAt])
   @@map("reply_draft")
@@ -306,9 +307,13 @@ model ReplyDraftSource {
   name         String
   quote        String
   origin       ReplyDraftSourceOrigin @default(source)
+  attachmentId String? // 追加した資料からの引用のとき（#28）。sourceId とどちらか一方（アプリで守る）
+  attachment   ReplyDraftAttachment?  @relation(fields: [attachmentId], references: [id], onDelete: Cascade)
+  page         Int? // PDF からの引用のページ番号
 
   @@unique([replyDraftId, ref])
   @@index([sourceId])
+  @@index([attachmentId])
   @@map("reply_draft_source")
 }
 
@@ -323,4 +328,39 @@ model ReplyDraftCopy {
 
   @@index([replyDraftId, createdAt])
   @@map("reply_draft_copy")
+}
+
+// --- 返信で追加する参考資料（docs/designdoc/reply-attachments.md の「データ」） ---
+
+enum AttachmentMethod {
+  paste // 会話を貼り付け
+  file // ファイルを選ぶ
+}
+
+enum AttachmentFileFormat {
+  pdf
+  docx
+  txt
+  md
+}
+
+/// 返信で追加した参考資料。生成するたびに、その返信案の記録に結び付けて保存する。元のファイルは保存しない
+model ReplyDraftAttachment {
+  id           String                @id @default(cuid())
+  replyDraftId String
+  replyDraft   ReplyDraft            @relation(fields: [replyDraftId], references: [id], onDelete: Cascade)
+  position     Int // 追加した順（1〜5）。プロンプトの attachment:N の N
+  method       AttachmentMethod
+  kind         SourceKind
+  name         String
+  body         String // 取り出した本文（整えたもの）
+  fileFormat   AttachmentFileFormat? // file のときだけ
+  fileSize     Int? // バイト。file のときだけ
+  pageOffsets  Int[] // pdf の各ページの本文の開始位置。pdf 以外は空
+  cited        Boolean // 返信案で引用されたか
+  citations    ReplyDraftSource[]
+  createdAt    DateTime              @default(now())
+
+  @@unique([replyDraftId, position])
+  @@map("reply_draft_attachment")
 }
