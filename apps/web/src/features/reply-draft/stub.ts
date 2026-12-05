@@ -58,6 +58,8 @@ export function createStubOutput(input: ReplyPromptInput): ModelOutput | null {
   const instruction = input.instruction.trim();
   const project = input.projects[0];
   if (instruction === STUB_FAIL_INSTRUCTION || !project) return null;
+  // 仮の案件（相手が未登録）の応答は #55 で実装する
+  if (!input.contact) throw new Error("not implemented");
 
   const greeting = { text: `${honorific(input.contact.name)}\n\nお世話になっております。\n\n`, citationIds: [] };
   const closing = { text: "\n\nどうぞよろしくお願いいたします。", citationIds: [] };
@@ -71,6 +73,8 @@ export function createStubOutput(input: ReplyPromptInput): ModelOutput | null {
         { text: "提供開始日は現在確認中です。確定しましたら改めてご連絡いたします。", citationIds: [] },
         closing,
       ],
+      provisional: null,
+      inferredContact: null,
     };
   }
 
@@ -96,5 +100,5 @@ export function createStubOutput(input: ReplyPromptInput): ModelOutput | null {
   }
   segments.push(closing);
 
-  return { projectId: project.id, citations, segments };
+  return { projectId: project.id, citations, segments, provisional: null, inferredContact: null };
 }

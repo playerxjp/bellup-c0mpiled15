@@ -155,6 +155,19 @@ enum ReplyCopyTrigger {
   button // 「コピー」ボタン
 }
 
+// --- 仮の案件での返信案（docs/designdoc/provisional-reply.md の「データ」） ---
+
+enum ReplyDraftMatchStatus {
+  matched // 登録済みの案件で作った（#24）
+  provisional // 仮の案件で作った（#29）
+}
+
+enum ReplyDraftSourceOrigin {
+  source // 登録済みの資料（#24）
+  reply_target // 返信対象
+  instruction // 返信の指示
+}
+
 model Client {
   id             String       @id @default(cuid())
   organizationId String
@@ -249,17 +262,17 @@ model Source {
 
 /// 生成した返信案の記録。相手・案件・資料が後で編集・削除されても内容が変わらないよう、表示したものの写しを持つ
 model ReplyDraft {
-  id                String             @id @default(cuid())
+  id                String                @id @default(cuid())
   organizationId    String
-  organization      Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization      Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   userId            String?
-  user              User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
+  user              User?                 @relation(fields: [userId], references: [id], onDelete: SetNull)
   contactId         String?
-  contact           Contact?           @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  contact           Contact?              @relation(fields: [contactId], references: [id], onDelete: SetNull)
   projectId         String?
-  project           Project?           @relation(fields: [projectId], references: [id], onDelete: SetNull)
-  clientName        String // 以下 5 列は生成した時点の写し
-  contactName       String
+  project           Project?              @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  clientName        String? // 以下 5 列は生成した時点の写し。clientName・contactName の NULL = 不明（相手が未登録で読み取れなかった）
+  contactName       String?
   contactTitle      String?
   projectName       String
   projectSummary    String
@@ -269,9 +282,13 @@ model ReplyDraft {
   generatedText     String // 番号を除いた返信案
   sourceCount       Int // 参照したソースの件数
   model             String // 応答したモデル（スタブは "stub"）
+  matchStatus       ReplyDraftMatchStatus @default(matched)
+  contactInferred   Boolean               @default(false) // クライアント名・相手の名前・立場が AI の推測か
+  knownItems        Json? // 分かっていること { text, refs }[]。仮の案件のときだけ
+  pendingItems      Json? // 確認待ち string[]。仮の案件のときだけ
   sources           ReplyDraftSource[]
   copies            ReplyDraftCopy[]
-  createdAt         DateTime           @default(now())
+  createdAt         DateTime              @default(now())
 
   @@index([organizationId, createdAt])
   @@map("reply_draft")
@@ -279,15 +296,16 @@ model ReplyDraft {
 
 /// 返信案で参照したソース。資料の写しを持つ
 model ReplyDraftSource {
-  id           String     @id @default(cuid())
+  id           String                 @id @default(cuid())
   replyDraftId String
-  replyDraft   ReplyDraft @relation(fields: [replyDraftId], references: [id], onDelete: Cascade)
+  replyDraft   ReplyDraft             @relation(fields: [replyDraftId], references: [id], onDelete: Cascade)
   ref          Int // ①=1、②=2…
   sourceId     String?
-  source       Source?    @relation(fields: [sourceId], references: [id], onDelete: SetNull)
-  kind         SourceKind // 以下 3 列は写し
+  source       Source?                @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  kind         SourceKind? // 以下 3 列は写し。kind は origin が source のときだけ値がある
   name         String
   quote        String
+  origin       ReplyDraftSourceOrigin @default(source)
 
   @@unique([replyDraftId, ref])
   @@index([sourceId])

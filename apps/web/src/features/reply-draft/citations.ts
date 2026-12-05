@@ -102,6 +102,7 @@ export function numberCitations(
         refs.set(citationId, ref);
         numbered.push({
           ref,
+          origin: "source",
           sourceId: source.id,
           kind: source.kind,
           name: source.name,

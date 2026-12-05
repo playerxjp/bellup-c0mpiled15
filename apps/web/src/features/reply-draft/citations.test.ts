@@ -42,6 +42,8 @@ function validOutput(): ModelOutput {
       { text: "提供開始日は12月14日です。", citationIds: ["c1"] },
       { text: "初回トレーニング1回が含まれます。", citationIds: ["c2"] },
     ],
+    provisional: null,
+    inferredContact: null,
   };
 }
 
@@ -140,13 +142,23 @@ describe("numberCitations", () => {
         { text: "初回トレーニング1回が含まれます。", citationIds: ["c_training", "c_training"] },
         { text: "以上、12月14日の提供と研修についてです。", citationIds: ["c_training", "c_date"] },
       ],
+      provisional: null,
+      inferredContact: null,
     };
 
     expect(numberCitations(output, PILOT.sources)).toEqual({
       sources: [
-        { ref: 1, sourceId: "src_chat", kind: "internal_chat", name: CHAT.name, quote: "12/14にB社へ提供予定" },
+        {
+          ref: 1,
+          origin: "source",
+          sourceId: "src_chat",
+          kind: "internal_chat",
+          name: CHAT.name,
+          quote: "12/14にB社へ提供予定",
+        },
         {
           ref: 2,
+          origin: "source",
           sourceId: "src_contract",
           kind: "contract",
           name: CONTRACT.name,
