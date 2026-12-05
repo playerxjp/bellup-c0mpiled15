@@ -294,12 +294,12 @@ model User {
 
 | 順 | Issue | 内容 | 触ってよい範囲 | 依存 |
 |---|---|---|---|---|
-| 1 | | 基盤: 作成者の列のマイグレーション、zod スキーマと境界の Vitest、型と関数シグネチャ（中身は `throw new Error("not implemented")`）、`requireRegistryContext`、`(registry)/layout.tsx` と共通の部品（欄の理由の表示、削除の確認ダイアログ） | `apps/web/prisma/schema.prisma`, `apps/web/prisma/migrations/**`（新しいディレクトリ 1 つ）, `apps/web/src/features/registration/{schema,types,errors}.ts` と `schema.test.ts`・`errors.test.ts`, 2・3 の各ファイルのシグネチャだけ, `apps/web/src/app/(registry)/{layout.tsx,_lib/**,_components/**}` | なし（#38 はマージ済み） |
-| 2 | | クライアントと相手の業務ロジック: 一覧・詳細・作成・編集・削除、重複、案件に入っている相手のクライアント変更と、最後の相手の削除の禁止 | `apps/web/src/features/registration/{clients,contacts}.ts` と各 `*.test.ts` | 1 |
-| 3 | | 案件と資料の業務ロジック: 一覧・詳細・作成・編集・削除、同じクライアントの相手の確認、1 案件あたりの資料の上限 | `apps/web/src/features/registration/{projects,sources}.ts` と各 `*.test.ts` | 1 |
-| 4 | | クライアントと相手の画面と Server Action と E2E、トップからのリンク | `apps/web/src/app/(registry)/{clients,contacts}/**`, `apps/web/src/app/page.tsx`（リンク 1 つ）, `tests/e2e/registration-clients.spec.ts` | 1・2・#33 |
-| 5 | | 案件と資料の画面と Server Action と E2E | `apps/web/src/app/(registry)/{projects,sources}/**`, `tests/e2e/registration-projects.spec.ts` | 1・3・#33 |
-| 6 | | 登録から返信までの E2E: 画面で登録した相手・案件・資料が返信案の照合と根拠に使われ、削除すると使われなくなる | `tests/e2e/registration-to-reply.spec.ts` | 4・5・#37 |
+| 1 | #47 | 基盤: 作成者の列のマイグレーション、zod スキーマと境界の Vitest、型と関数シグネチャ（中身は `throw new Error("not implemented")`）、`requireRegistryContext`、`(registry)/layout.tsx` と共通の部品（欄の理由の表示、削除の確認ダイアログ） | `apps/web/prisma/schema.prisma`, `apps/web/prisma/migrations/**`（新しいディレクトリ 1 つ）, `apps/web/src/features/registration/{schema,types,errors}.ts` と `schema.test.ts`・`errors.test.ts`, 2・3 の各ファイルのシグネチャだけ, `apps/web/src/app/(registry)/{layout.tsx,_lib/**,_components/**}` | なし（#38 はマージ済み） |
+| 2 | #48 | クライアントと相手の業務ロジック: 一覧・詳細・作成・編集・削除、重複、案件に入っている相手のクライアント変更と、最後の相手の削除の禁止 | `apps/web/src/features/registration/{clients,contacts}.ts` と各 `*.test.ts` | 1 |
+| 3 | #49 | 案件と資料の業務ロジック: 一覧・詳細・作成・編集・削除、同じクライアントの相手の確認、1 案件あたりの資料の上限 | `apps/web/src/features/registration/{projects,sources}.ts` と各 `*.test.ts` | 1 |
+| 4 | #50 | クライアントと相手の画面と Server Action と E2E、トップからのリンク | `apps/web/src/app/(registry)/{clients,contacts}/**`, `apps/web/src/app/page.tsx`（リンク 1 つ）, `tests/e2e/registration-clients.spec.ts` | 1・2・#33 |
+| 5 | #51 | 案件と資料の画面と Server Action と E2E | `apps/web/src/app/(registry)/{projects,sources}/**`, `tests/e2e/registration-projects.spec.ts` | 1・3・#33 |
+| 6 | #52 | 登録から返信までの E2E: 画面で登録した相手・案件・資料が返信案の照合と根拠に使われ、削除すると使われなくなる | `tests/e2e/registration-to-reply.spec.ts` | 4・5・#37 |
 
 - 1 はすぐ渡せる。2・3 は 1 のマージ後に並列に渡す。4 は 2 の、5 は 3 のマージ後（4 と 5 は並列にできる）。
 - 4・5 は画面を実際に動かすので、いまの組織を決める `resolveActiveOrganizationId`（#33）のマージも待つ。1 はシグネチャを呼ぶだけで、Vitest では差し替えるので #33 を待たない。
