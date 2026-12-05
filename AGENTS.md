@@ -44,3 +44,9 @@
 - `prisma migrate reset` や `prisma migrate dev` など破壊的・開発用の DB コマンドは、ローカルの開発用 DB 以外に実行しない。
 - staging・production の接続情報や秘密を扱わない。
 - マージと公開の判断は人が行う。
+
+## issue 管理
+
+- 作業は GitHub の issue で管理し、GitHub Project のボードで進み具合を追う。issue はテンプレート（バグ報告・機能要望・タスク）から作る。
+- 新しい issue と PR は `.github/workflows/add-to-project.yml` が Project に自動で追加する。リポジトリ変数 `PROJECT_URL` とシークレット `ADD_TO_PROJECT_PAT` が未設定なら何もしない。
+- PR 本文に `Closes #<番号>` を書いて issue と結び付ける。
