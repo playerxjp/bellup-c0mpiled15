@@ -25,6 +25,7 @@
 ## 変更時の約束
 
 - **コミットメッセージと PR タイトル**は Conventional Commits（`<type>(<scope>): <summary>`）。type は `feat`・`fix`・`perf`・`refactor`・`test`・`docs`・`build`・`ci`・`chore`・`revert` から選ぶ。scope は `apps/web/src/features/` のディレクトリ名か `db`・`infra`・`deps`。破壊的変更は `feat!:` のように `!` を付ける。`main` へはスカッシュマージなので PR タイトルがそのまま履歴になる。
+- **言語**はコミットメッセージと PR タイトルを英語、PR の本文を日本語で書く。
 - **認可**は Server Action と Route Handler の最初で `src/server/auth/` の共通関数を呼んで確かめる。画面で操作を隠すだけでは権限の代わりにしない。
 - **DB スキーマ**を変えたら `pnpm db:migrate` でマイグレーションを作り、生成された SQL を確認して同じ PR に含める。Better Auth を更新したら `pnpm auth:generate` でスキーマ差分を確認する。
 - シードは何度実行しても重複しないように書く。パスワードなどの秘密は環境変数で受け取り、リポジトリに書かない。
