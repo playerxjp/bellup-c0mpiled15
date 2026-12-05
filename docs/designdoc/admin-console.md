@@ -303,16 +303,16 @@ model UsageReportView {
 
 | 順 | Issue | 内容 | 触ってよい範囲 | 依存 |
 |---|---|---|---|---|
-| 1 | # | 基盤: 2 つの表のマイグレーション、シードの member、zod スキーマと境界の Vitest、`server/auth/context.ts`（権限の共通関数）と Vitest、アカウント作成の試行の制限、スモークテストの人数 | `apps/web/prisma/schema.prisma`, `apps/web/prisma/migrations/**`（新しいディレクトリ 1 つ）, `apps/web/prisma/seed.ts`, `apps/web/src/features/admin/{schema,types}.ts` と `schema.test.ts`, `apps/web/src/server/auth/context.ts` と `context.test.ts`, `apps/web/src/server/auth/index.ts`（`rateLimit.customRules` だけ）, `tests/e2e/smoke.spec.ts`（人数だけ） | なし |
-| 2 | # | メンバーの規則: `decideRoleChange`・`decideRemoval`・`allowedInviteRoles`、メンバー一覧の読み込み、Better Auth の拒否の読み替え | `apps/web/src/features/admin/members.ts` と `members.test.ts` | 1 |
-| 3 | # | メンバーとチームの画面と Server Action と E2E（`/admin/members`・`/admin/settings`） | `apps/web/src/app/(console)/admin/{members,settings}/**`, `tests/e2e/admin-members.spec.ts` | 1・2・#66 |
-| 4 | # | 招待の画面と Server Action と E2E（`/admin/invitations`） | `apps/web/src/app/(console)/admin/invitations/**`, `apps/web/src/features/admin/invitations.ts` と `invitations.test.ts`, `tests/e2e/admin-invitations.spec.ts` | 1・2・#66 |
-| 5 | # | 招待を受ける画面と E2E（`/invite/<id>`） | `apps/web/src/app/invite/**`, `apps/web/src/features/invitation/**`, `tests/e2e/invite.spec.ts` | 1・#66 |
-| 6 | # | 利用状況の集計と画面と E2E（`/admin/usage`） | `apps/web/src/features/admin/usage.ts` と `usage.test.ts`, `apps/web/src/app/(console)/admin/usage/**`, `tests/e2e/admin-usage.spec.ts` | 1・#66 |
-| 7 | # | 生成の失敗の記録 | `apps/web/src/features/reply-draft/failure.ts` と `failure.test.ts`, `apps/web/src/features/reply-draft/service.ts`（`generation_failed` の箇所に呼び出しを 1 つ足すだけ）と `service.test.ts`（その確認だけ） | 1 |
-| 8 | # | デスクトップアプリの CI と配布 | `.github/workflows/desktop-release.yml`（新規）, `apps/desktop/electron-builder.yml`（`artifactName` だけ）, `apps/desktop/package.json`（`version` を 0.1.0 にするだけ）, `apps/desktop/README.md`, `infra/github_environments.tf`（`staging` の `BELLUP_URL` だけ） | なし |
-| 9 | # | ダウンロードのページと E2E（`/download`） | `apps/web/src/features/desktop/**`, `apps/web/src/app/(console)/download/**`, `tests/e2e/download.spec.ts` | 1・#66 |
-| 10 | # | 共通のナビゲーションとダッシュボード | `apps/web/src/components/app-header.tsx`（新規）, `apps/web/src/features/navigation/**`, `apps/web/src/app/(console)/layout.tsx`, `apps/web/src/app/(console)/admin/{layout,page}.tsx`, `apps/web/src/app/(registry)/layout.tsx`, `apps/web/src/app/page.tsx`, `tests/e2e/navigation.spec.ts` | 1・#66 |
+| 1 | #76 | 基盤: 2 つの表のマイグレーション、シードの member、zod スキーマと境界の Vitest、`server/auth/context.ts`（権限の共通関数）と Vitest、アカウント作成の試行の制限、スモークテストの人数 | `apps/web/prisma/schema.prisma`, `apps/web/prisma/migrations/**`（新しいディレクトリ 1 つ）, `apps/web/prisma/seed.ts`, `apps/web/src/features/admin/{schema,types}.ts` と `schema.test.ts`, `apps/web/src/server/auth/context.ts` と `context.test.ts`, `apps/web/src/server/auth/index.ts`（`rateLimit.customRules` だけ）, `tests/e2e/smoke.spec.ts`（人数だけ） | なし |
+| 2 | #77 | メンバーの規則: `decideRoleChange`・`decideRemoval`・`allowedInviteRoles`、メンバー一覧の読み込み、Better Auth の拒否の読み替え | `apps/web/src/features/admin/members.ts` と `members.test.ts` | 1 |
+| 3 | #78 | メンバーとチームの画面と Server Action と E2E（`/admin/members`・`/admin/settings`） | `apps/web/src/app/(console)/admin/{members,settings}/**`, `tests/e2e/admin-members.spec.ts` | 1・2・#66 |
+| 4 | #79 | 招待の画面と Server Action と E2E（`/admin/invitations`） | `apps/web/src/app/(console)/admin/invitations/**`, `apps/web/src/features/admin/invitations.ts` と `invitations.test.ts`, `tests/e2e/admin-invitations.spec.ts` | 1・2・#66 |
+| 5 | #80 | 招待を受ける画面と E2E（`/invite/<id>`） | `apps/web/src/app/invite/**`, `apps/web/src/features/invitation/**`, `tests/e2e/invite.spec.ts` | 1・#66 |
+| 6 | #81 | 利用状況の集計と画面と E2E（`/admin/usage`） | `apps/web/src/features/admin/usage.ts` と `usage.test.ts`, `apps/web/src/app/(console)/admin/usage/**`, `tests/e2e/admin-usage.spec.ts` | 1・#66 |
+| 7 | #82 | 生成の失敗の記録 | `apps/web/src/features/reply-draft/failure.ts` と `failure.test.ts`, `apps/web/src/features/reply-draft/service.ts`（`generation_failed` の箇所に呼び出しを 1 つ足すだけ）と `service.test.ts`（その確認だけ） | 1 |
+| 8 | #83 | デスクトップアプリの CI と配布 | `.github/workflows/desktop-release.yml`（新規）, `apps/desktop/electron-builder.yml`（`artifactName` だけ）, `apps/desktop/package.json`（`version` を 0.1.0 にするだけ）, `apps/desktop/README.md`, `infra/github_environments.tf`（`staging` の `BELLUP_URL` だけ） | なし |
+| 9 | #84 | ダウンロードのページと E2E（`/download`） | `apps/web/src/features/desktop/**`, `apps/web/src/app/(console)/download/**`, `tests/e2e/download.spec.ts` | 1・#66 |
+| 10 | #85 | 共通のナビゲーションとダッシュボード | `apps/web/src/components/app-header.tsx`（新規）, `apps/web/src/features/navigation/**`, `apps/web/src/app/(console)/layout.tsx`, `apps/web/src/app/(console)/admin/{layout,page}.tsx`, `apps/web/src/app/(registry)/layout.tsx`, `apps/web/src/app/page.tsx`, `tests/e2e/navigation.spec.ts` | 1・#66 |
 
 - 1 と 8 はすぐ渡せる。2・5・6・7・9・10 は 1 のマージ後に並列に渡す（5・6・9・10 は #66 のマージも待つ）。3・4 は 2 のマージ後（3 と 4 は並列）。
 - 1 だけが Prisma を触る。#28 の基盤（#57）もマイグレーションを作るので、後からマージする方がマイグレーションを作り直す。
