@@ -1,11 +1,11 @@
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
+import { SEED_SESSION_FILE } from "./seed-session";
 
 // 仮の案件での返信案（docs/designdoc/provisional-reply.md の「画面」「検証と公開」、issue #56）。
 // AI の代わりにスタブ（Cookie bellup_ai_stub=1）を使い、シードの戸上さん・B社の例と、シードにない差出人
 // （すべて架空のデータ）だけを画面に出す。パスワードは環境変数 SEED_USER_PASSWORD から受け取り、リポジトリに書かない。
 // 返信対象と指示は apps/web/src/features/reply-draft/provisional-examples.ts と同じ文言。
 
-const email = process.env.SEED_USER_EMAIL ?? "owner@example.com";
 const password = process.env.SEED_USER_PASSWORD;
 
 const TOGAMI_TARGET = [
@@ -49,22 +49,8 @@ async function clipboardWrites(page: Page): Promise<string[]> {
   return page.evaluate(() => (window as unknown as { __bellupWrites: string[] }).__bellupWrites);
 }
 
-// ログインの試行は IP ごとに 1 分 5 回まで（apps/web/src/server/auth/index.ts）。ログインは chromium のワーカーで
-// 1 回だけ行い、Cookie を使い回す（reply-draft.spec.ts と同じ）。
-let sessionCookies: Awaited<ReturnType<BrowserContext["cookies"]>> | null = null;
-
-async function signIn(context: BrowserContext, baseURL: string | undefined) {
-  if (!sessionCookies) {
-    const response = await context.request.post("/api/auth/sign-in/email", {
-      headers: { origin: baseURL ?? "" },
-      data: { email, password },
-    });
-    expect(response.status()).toBe(200);
-    sessionCookies = await context.cookies();
-  } else {
-    await context.addCookies(sessionCookies);
-  }
-  // AI の代わりにスタブを使う（本番では Cookie があっても使わない）
+/** AI の代わりにスタブを使う（本番では Cookie があっても使わない） */
+async function useAiStub(context: BrowserContext, baseURL: string | undefined) {
   await context.addCookies([{ name: "bellup_ai_stub", value: "1", url: baseURL ?? "http://localhost:3000" }]);
 }
 
@@ -85,10 +71,13 @@ async function generate(page: Page, targetText: string, instruction: string) {
 }
 
 test.describe("仮の案件", () => {
+  // ログインは auth.setup.ts で 1 回だけ行い、保存したセッションを使い回す（ログインの試行は 1 分 5 回まで）
+  test.use({ storageState: SEED_SESSION_FILE });
+
   test.beforeEach(async ({ context, baseURL }, testInfo) => {
     test.skip(!password, "SEED_USER_PASSWORD が未設定");
-    test.skip(testInfo.project.name !== "chromium", "ログインの試行回数を上限内に収めるため chromium だけで実行する");
-    await signIn(context, baseURL);
+    test.skip(testInfo.project.name !== "chromium", "返信画面はデスクトップアプリの窓で開くので、chromium で確かめる");
+    await useAiStub(context, baseURL);
   });
 
   test("戸上さんの例: 仮の案件・登録済みの相手・分かっていること・確認待ちを表示し、番号なしの文をコピーする。既存の案件を選ぶと作り直す", {
