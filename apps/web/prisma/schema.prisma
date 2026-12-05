@@ -11,23 +11,26 @@ datasource db {
 }
 
 model User {
-  id              String       @id
-  name            String
-  email           String
-  emailVerified   Boolean      @default(false)
-  image           String?
-  createdAt       DateTime     @default(now())
-  updatedAt       DateTime     @updatedAt
-  sessions        Session[]
-  accounts        Account[]
-  members         Member[]
-  invitations     Invitation[]
-  replyDrafts     ReplyDraft[]
+  id                 String              @id
+  name               String
+  email              String
+  emailVerified      Boolean             @default(false)
+  image              String?
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  sessions           Session[]
+  accounts           Account[]
+  members            Member[]
+  invitations        Invitation[]
+  replyDrafts        ReplyDraft[]
   // 登録した人（docs/designdoc/registration.md の「データ」）
-  createdClients  Client[]     @relation("ClientCreatedBy")
-  createdContacts Contact[]    @relation("ContactCreatedBy")
-  createdProjects Project[]    @relation("ProjectCreatedBy")
-  createdSources  Source[]     @relation("SourceCreatedBy")
+  createdClients     Client[]            @relation("ClientCreatedBy")
+  createdContacts    Contact[]           @relation("ContactCreatedBy")
+  createdProjects    Project[]           @relation("ProjectCreatedBy")
+  createdSources     Source[]            @relation("SourceCreatedBy")
+  // 管理画面（docs/designdoc/admin-console.md の「データ」）
+  replyDraftFailures ReplyDraftFailure[]
+  usageReportViews   UsageReportView[]
 
   @@unique([email])
   @@map("user")
@@ -83,19 +86,22 @@ model Verification {
 }
 
 model Organization {
-  id          String       @id
-  name        String
-  slug        String
-  logo        String?
-  createdAt   DateTime
-  metadata    String?
-  members     Member[]
-  invitations Invitation[]
-  clients     Client[]
-  contacts    Contact[]
-  projects    Project[]
-  sources     Source[]
-  replyDrafts ReplyDraft[]
+  id                 String              @id
+  name               String
+  slug               String
+  logo               String?
+  createdAt          DateTime
+  metadata           String?
+  members            Member[]
+  invitations        Invitation[]
+  clients            Client[]
+  contacts           Contact[]
+  projects           Project[]
+  sources            Source[]
+  replyDrafts        ReplyDraft[]
+  // 管理画面（docs/designdoc/admin-console.md の「データ」）
+  replyDraftFailures ReplyDraftFailure[]
+  usageReportViews   UsageReportView[]
 
   @@unique([slug])
   @@map("organization")
@@ -363,4 +369,38 @@ model ReplyDraftAttachment {
 
   @@unique([replyDraftId, position])
   @@map("reply_draft_attachment")
+}
+
+// --- 管理画面（docs/designdoc/admin-console.md の「データ」） ---
+
+enum ReplyDraftFailureReason {
+  generation_failed // AI の失敗・30 秒超え・出力の検証で拒否（service.ts の generation_failed）
+}
+
+/// 返信案を作れなかった記録。利用状況の「生成の失敗数」に使う。返信対象や指示の文は残さない
+model ReplyDraftFailure {
+  id             String                  @id @default(cuid())
+  organizationId String
+  organization   Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String?
+  user           User?                   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  reason         ReplyDraftFailureReason
+  createdAt      DateTime                @default(now())
+
+  @@index([organizationId, createdAt])
+  @@map("reply_draft_failure")
+}
+
+/// 利用状況のページを開いた記録（成功指標「週 1 回以上見る」のため）
+model UsageReportView {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String?
+  user           User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  days           Int // 見た期間（7・30・90）
+  createdAt      DateTime     @default(now())
+
+  @@index([organizationId, createdAt])
+  @@map("usage_report_view")
 }
