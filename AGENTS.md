@@ -27,7 +27,7 @@
 2. Vercel–Neon 連携が作った PR 専用 DB（Neon の `preview/<ブランチ名>`）に `prisma migrate deploy` と `prisma db seed` を実行する
 3. その Preview に `pnpm e2e` を実行する。bypass シークレットで保護を通過し、seed したテストユーザーでログインする
 
-Preview の URL、bypass シークレット、テストユーザーのパスワード、DB の接続先は、PR のコメントやログに出さない。
+bypass シークレット、テストユーザーのパスワード、DB の接続先は、PR のコメントやログに出さない。Preview の URL は Vercel 自身も PR に表示し、Vercel Authentication で保護されているため、ログに出てよい。
 
 ## 構成
 
