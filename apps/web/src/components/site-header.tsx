@@ -1,0 +1,48 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+
+// 画面の上部に置く共通のヘッダー（docs/designdoc/ui-foundation.md の「画面の構成」）。
+// ログイン中の利用者は `email` を渡したときだけ表示する。ログイン画面は本文にメールアドレスと「ログアウト」を出すので渡さない。
+// セッションの取得とログアウトの処理は呼び出す側（各ページ・レイアウト）が持ち、ここは見た目だけを受け持つ。
+export function SiteHeader({
+  email,
+  actions,
+  nav,
+  children,
+}: {
+  /** ログイン中のメールアドレス */
+  email?: string | null;
+  /** 利用者の横に置く操作（「ログアウト」など） */
+  actions?: ReactNode;
+  /** アプリ名の右に置くナビゲーション。渡さなければアプリ名だけを置く */
+  nav?: ReactNode;
+  /** ヘッダーの下段に置くもの（架空のデータであることの表示など） */
+  children?: ReactNode;
+}) {
+  return (
+    <header className="border-b bg-background">
+      <div className="mx-auto flex min-h-14 w-full max-w-5xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2">
+        {nav ?? <AppName />}
+        {email && (
+          <div className="ml-auto flex min-w-0 items-center gap-3">
+            <span className="min-w-0 truncate text-sm text-muted-foreground">
+              <span className="sr-only sm:not-sr-only">ログイン中のメールアドレス: </span>
+              <strong className="font-medium text-foreground">{email}</strong>
+            </span>
+            {actions}
+          </div>
+        )}
+      </div>
+      {children && <div className="mx-auto w-full max-w-5xl px-4 pb-2">{children}</div>}
+    </header>
+  );
+}
+
+/** ヘッダーのアプリ名。トップへのリンク */
+export function AppName() {
+  return (
+    <Link href="/" className="font-semibold tracking-tight">
+      bellup
+    </Link>
+  );
+}

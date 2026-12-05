@@ -2,6 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { signInErrorMessage } from "@/features/login/messages";
 import { authClient } from "./auth-client";
 
@@ -30,23 +34,23 @@ export function LoginForm({ next }: { next: string }) {
   }
 
   return (
-    <form onSubmit={onSubmit} style={{ display: "grid", gap: "0.75rem", maxWidth: "24rem" }}>
-      <label style={{ display: "grid", gap: "0.25rem" }}>
-        メールアドレス
-        <input name="email" type="email" autoComplete="username" required />
-      </label>
-      <label style={{ display: "grid", gap: "0.25rem" }}>
-        パスワード
-        <input name="password" type="password" autoComplete="current-password" required />
-      </label>
+    <form onSubmit={onSubmit} className="grid gap-4">
+      <div className="grid gap-2">
+        <Label htmlFor="login-email">メールアドレス</Label>
+        <Input id="login-email" name="email" type="email" autoComplete="username" required />
+      </div>
+      <div className="grid gap-2">
+        <Label htmlFor="login-password">パスワード</Label>
+        <Input id="login-password" name="password" type="password" autoComplete="current-password" required />
+      </div>
       {error && (
-        <p role="alert" style={{ color: "#b00020", margin: 0 }}>
-          {error}
-        </p>
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
       )}
-      <button type="submit" disabled={pending}>
+      <Button type="submit" disabled={pending} className="w-full">
         ログイン
-      </button>
+      </Button>
     </form>
   );
 }

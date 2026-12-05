@@ -18,15 +18,15 @@ export function RecordStamp({
   updatedAt: Date;
 }) {
   return (
-    <dl style={{ color: "#555", display: "grid", gap: "0.25rem 1rem", gridTemplateColumns: "max-content 1fr" }}>
-      <dt>作成者</dt>
-      <dd style={{ margin: 0 }}>{createdBy ? createdBy.name : "—"}</dd>
-      <dt>作成日時</dt>
-      <dd style={{ margin: 0 }}>
+    <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm text-muted-foreground">
+      <dt className="font-medium">作成者</dt>
+      <dd className="text-foreground">{createdBy ? createdBy.name : "—"}</dd>
+      <dt className="font-medium">作成日時</dt>
+      <dd className="text-foreground">
         <time dateTime={createdAt.toISOString()}>{dateTimeFormat.format(createdAt)}</time>
       </dd>
-      <dt>更新日時</dt>
-      <dd style={{ margin: 0 }}>
+      <dt className="font-medium">更新日時</dt>
+      <dd className="text-foreground">
         <time dateTime={updatedAt.toISOString()}>{dateTimeFormat.format(updatedAt)}</time>
       </dd>
     </dl>
