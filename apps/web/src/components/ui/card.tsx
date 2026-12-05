@@ -1,11 +1,16 @@
 import { cn } from "cn";
 import type * as React from "react";
 
+// Liquid Glass（#95）: 公式の `bg-card shadow-sm` を、半透明の面・背景のぼかし（`glass`）・縁の光（`border-glass-border`・`shadow-glass`）にした
+
 function Card({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="card"
-      className={cn("flex flex-col gap-6 rounded-xl border bg-card py-6 text-card-foreground shadow-sm", className)}
+      className={cn(
+        "glass flex flex-col gap-6 rounded-xl border border-glass-border bg-card py-6 text-card-foreground shadow-glass",
+        className,
+      )}
       {...props}
     />
   );
