@@ -1,8 +1,8 @@
 # 根拠付きの返信案
 
 - Issue: #24
-- 状態: 検討中
-- 実装: <!-- 実装した PR。例 #123 -->
+- 状態: 実装中（基盤まで）
+- 実装: #PRNUM（基盤）
 
 ## 背景と目的
 
@@ -175,7 +175,7 @@ Server Action `generateReplyDraft(input)`（`src/app/reply/actions.ts`）
 - 検証: `src/features/reply-draft/schema.ts` の zod スキーマ
   - `targetText` は前後の空白を除いて 1〜20,000 文字
   - `instruction` は 0〜500 文字
-  - 文字数は書記素ではなく JavaScript の文字列長で数える
+  - 文字数は書記素ではなく JavaScript の文字列長で数える（zod の `.min()`・`.max()` はコードポイントで数えるので使わない）
 - 認可: いまの組織を決め、`requireMembership(organizationId, ["owner", "admin", "member"])`
 - `projectId` があるときは、照合した相手の案件であることを確かめる（違えば `notFound()`）
 - 成功: `{ ok: true, draft }`。`draft` に入るもの:
@@ -204,19 +204,21 @@ Server Action `recordReplyCopy(input)`
 
 | ファイル | 関数（基盤でシグネチャを決める） |
 |---|---|
-| `schema.ts` | 入力の zod スキーマ、上限の定数、AI の出力の zod スキーマ |
-| `types.ts` | `ReplyDraftView`・`GenerateReplyDraftResult` など画面と Action の間の型 |
-| `bridge.ts` | `BellupBridge`（上の取り決め） |
-| `organization.ts` | `resolveActiveOrganizationId(db, session)` |
-| `match.ts` | `findMatchedContact(text, contacts)`（純粋な関数）、`loadMatchCandidates(db, organizationId, text)` |
-| `clipboard.ts` | `shouldLoadClipboard({ clipboard, currentTarget, lastCopied })` |
-| `record.ts` | `saveReplyDraft(db, record)`、`recordReplyCopy(db, organizationId, input)` |
-| `ai.ts` | `createReplyGenerator({ useStub })`、`ReplyGenerator` 型 |
-| `prompt.ts` | `buildReplyPrompt(input)` |
-| `citations.ts` | `validateModelOutput(output, candidates)`、`numberCitations(...)`、`toPlainText(segments)` |
-| `stub.ts` | テスト用の応答 |
-| `service.ts` | `createReplyDraft(deps, input)`（照合 → 生成 → 検証 → 記録の順に呼ぶ） |
-| `keyboard.ts` | `isGenerateShortcut(event, platform)` |
+| `schema.ts` | 入力の zod スキーマ（`generateReplyDraftInputSchema`・`recordReplyCopyInputSchema`）、上限の定数とメッセージ、AI の出力の zod スキーマ（`modelOutputSchema`）、`SourceKind`・`ReplyCopyTrigger` |
+| `types.ts` | `ReplyDraftView`・`GenerateReplyDraftResult`・`RecordReplyCopyResult` など画面と Action の間の型、`Db`・`CandidateProject`・`MatchCandidates`・`NumberedSource`・`ReplyGeneration` など関数の間の型 |
+| `bridge.ts` | `BellupBridge`（上の取り決め）と `window.bellup` の型 |
+| `organization.ts` | `resolveActiveOrganizationId(db, session): Promise<string \| null>` |
+| `match.ts` | `findMatchedContact(text, contacts)`（純粋な関数、一致しなければ `null`）、`loadMatchCandidates(db, organizationId, text): Promise<MatchCandidates \| null>`（相手がいない・案件がなければ `null`） |
+| `clipboard.ts` | `shouldLoadClipboard({ clipboard, currentTarget, lastCopied }): boolean` |
+| `record.ts` | `saveReplyDraft(db, record): Promise<{ id }>`、`recordReplyCopy(db, organizationId, input): Promise<"recorded" \| "not_found">` |
+| `ai.ts` | `createReplyGenerator({ useStub })`、`ReplyGenerator` 型（`generate(input)` は失敗を例外でなく `{ ok: false, reason }` で返す）、モデル・effort・タイムアウトの定数 |
+| `prompt.ts` | `buildReplyPrompt(input): { system, user }`、`ReplyPromptInput` 型 |
+| `citations.ts` | `validateModelOutput(output, candidates)`（`{ ok: true, project }` か `{ ok: false, reason }`）、`numberCitations(output, sources)`、`toPlainText(segments)` |
+| `stub.ts` | `shouldUseAiStub({ vercelEnv, stubCookie })`、`createStubOutput(input)`（`__fail__` は `null`）、Cookie 名 `AI_STUB_COOKIE` |
+| `service.ts` | `createReplyDraft(deps, input)`（照合 → 生成 → 検証 → 記録の順に呼ぶ。照合した相手の案件でない `projectId` は `project_not_found` を返し、Action が `notFound()` を呼ぶ） |
+| `keyboard.ts` | `isGenerateShortcut(event, platform)`（`platform` は `"mac"`・`"other"`、`event` は `key`・`metaKey`・`ctrlKey`・`isComposing`） |
+
+正確な型は基盤（#32）で作った各ファイルにある。中身を実装するときにシグネチャを変えるなら、この表を直し、PR 本文の「設計メモから変えた点」に書く。
 
 ## データ
 
@@ -392,7 +394,7 @@ model ReplyDraftCopy {
 |---|---|---|---|---|
 | サンプルチーム | B社 | 佐藤 一郎（情報システム担当者、`sato@b-sha.example`） | B社・パイロット導入（B社チームへの自社SaaSの試験導入） | 社内チャット「社内Slack・B社パイロット」（「12/10は社内検証、12/14にB社へ提供予定。」を含む数行）、契約書「締結済み契約書・B社パイロット」（「初回トレーニング1回を含む。」と、料金などほかの条項） |
 | サンプルチーム | B社 | 田中 花子（経営企画、`tanaka@b-sha.example`） | B社・パイロット導入、B社・全社展開の検討 | 全社展開の検討に提案書を 1 件 |
-| 別のチーム（シードのユーザーは所属しない） | B社 | 佐藤 一郎（同じメールアドレス） | 別チームの案件 | 社内チャット 1 件 |
+| 別のチーム（`other-team`。シードのユーザーは所属しない） | B社 | 佐藤 一郎（同じメールアドレス） | 別チームの案件 | 社内チャット 1 件 |
 
 - 田中さんは「案件が複数ある相手」の E2E に使う。
 - 別のチームは「他の組織のものは使われない」の E2E に使う。

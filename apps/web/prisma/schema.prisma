@@ -22,6 +22,7 @@ model User {
   accounts      Account[]
   members       Member[]
   invitations   Invitation[]
+  replyDrafts   ReplyDraft[]
 
   @@unique([email])
   @@map("user")
@@ -85,6 +86,11 @@ model Organization {
   metadata    String?
   members     Member[]
   invitations Invitation[]
+  clients     Client[]
+  contacts    Contact[]
+  projects    Project[]
+  sources     Source[]
+  replyDrafts ReplyDraft[]
 
   @@unique([slug])
   @@map("organization")
@@ -129,4 +135,161 @@ model RateLimit {
 
   @@unique([key])
   @@map("rateLimit")
+}
+
+// --- 根拠付きの返信案（docs/designdoc/reply-draft.md の「データ」） ---
+
+enum SourceKind {
+  internal_chat // 社内チャット
+  contract // 契約書
+  proposal // 提案書
+}
+
+enum ReplyCopyTrigger {
+  auto // 生成直後の自動コピー
+  button // 「コピー」ボタン
+}
+
+model Client {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  contacts       Contact[]
+  projects       Project[]
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([organizationId, name])
+  @@map("client")
+}
+
+model Contact {
+  id             String           @id @default(cuid())
+  organizationId String
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  clientId       String
+  client         Client           @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  name           String
+  title          String? // 立場
+  email          String? // 小文字にそろえて保存する
+  projects       ProjectContact[]
+  replyDrafts    ReplyDraft[]
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  @@unique([organizationId, email])
+  @@index([clientId])
+  @@map("contact")
+}
+
+/// 案件。SQL の予約語 case を避けて project と呼ぶ
+model Project {
+  id             String           @id @default(cuid())
+  organizationId String
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  clientId       String
+  client         Client           @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  name           String
+  summary        String           @default("")
+  contacts       ProjectContact[]
+  sources        Source[]
+  replyDrafts    ReplyDraft[]
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  @@unique([clientId, name])
+  @@index([organizationId])
+  @@map("project")
+}
+
+/// 案件と相手は多対多
+model ProjectContact {
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  contactId String
+  contact   Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, contactId])
+  @@index([contactId])
+  @@map("project_contact")
+}
+
+/// 資料
+model Source {
+  id             String             @id @default(cuid())
+  organizationId String
+  organization   Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  projectId      String
+  project        Project            @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  kind           SourceKind
+  name           String
+  body           String
+  citations      ReplyDraftSource[]
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  @@unique([projectId, name])
+  @@index([organizationId])
+  @@map("source")
+}
+
+/// 生成した返信案の記録。相手・案件・資料が後で編集・削除されても内容が変わらないよう、表示したものの写しを持つ
+model ReplyDraft {
+  id                String             @id @default(cuid())
+  organizationId    String
+  organization      Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId            String?
+  user              User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
+  contactId         String?
+  contact           Contact?           @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  projectId         String?
+  project           Project?           @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  clientName        String // 以下 5 列は生成した時点の写し
+  contactName       String
+  contactTitle      String?
+  projectName       String
+  projectSummary    String
+  targetText        String // 返信対象
+  instruction       String // 返信の指示（空文字あり）
+  generatedSegments Json // { text, refs }[]（①② の位置を再現するため）
+  generatedText     String // 番号を除いた返信案
+  sourceCount       Int // 参照したソースの件数
+  model             String // 応答したモデル（スタブは "stub"）
+  sources           ReplyDraftSource[]
+  copies            ReplyDraftCopy[]
+  createdAt         DateTime           @default(now())
+
+  @@index([organizationId, createdAt])
+  @@map("reply_draft")
+}
+
+/// 返信案で参照したソース。資料の写しを持つ
+model ReplyDraftSource {
+  id           String     @id @default(cuid())
+  replyDraftId String
+  replyDraft   ReplyDraft @relation(fields: [replyDraftId], references: [id], onDelete: Cascade)
+  ref          Int // ①=1、②=2…
+  sourceId     String?
+  source       Source?    @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  kind         SourceKind // 以下 3 列は写し
+  name         String
+  quote        String
+
+  @@unique([replyDraftId, ref])
+  @@index([sourceId])
+  @@map("reply_draft_source")
+}
+
+/// コピーするたびに 1 行
+model ReplyDraftCopy {
+  id           String           @id @default(cuid())
+  replyDraftId String
+  replyDraft   ReplyDraft       @relation(fields: [replyDraftId], references: [id], onDelete: Cascade)
+  text         String
+  trigger      ReplyCopyTrigger
+  createdAt    DateTime         @default(now())
+
+  @@index([replyDraftId, createdAt])
+  @@map("reply_draft_copy")
 }
