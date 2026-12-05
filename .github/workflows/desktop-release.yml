@@ -1,0 +1,164 @@
+# デスクトップアプリの署名なし dmg（arm64・x64）を作り、GitHub Releases に置く（docs/designdoc/admin-console.md「CI」）。
+# - PR: dmg を作って成果物に 3 日残すだけ。公開しない
+# - main への push・手動の実行: apps/desktop/package.json の版のタグ desktop-v<版> が無ければ、作って Release にする
+name: desktop-release
+
+on:
+  pull_request:
+    paths:
+      - "apps/desktop/**"
+      - ".github/workflows/desktop-release.yml"
+  push:
+    branches: [main]
+    paths:
+      - "apps/desktop/**"
+      - ".github/workflows/desktop-release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-release-${{ github.event.pull_request.number || github.ref }}
+  # 公開は途中で止めない
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # PR では作れることだけ確かめる。BELLUP_URL はダミー（開いても繋がらない）
+  build:
+    if: github.event_name == 'pull_request'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      BELLUP_URL: https://bellup.invalid
+      # electron-builder は PR（GITHUB_BASE_REF がある）では署名を飛ばす。公開と同じ ad-hoc 署名を PR でも試す。
+      # ad-hoc 署名は証明書も秘密も使わず、このジョブは秘密を持たない
+      CSC_FOR_PULL_REQUEST: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - run: mise exec -- pnpm install --frozen-lockfile
+      - name: Build dmg
+        run: mise exec -- pnpm desktop:dist:mac
+      - name: Check ad-hoc signature
+        run: |
+          for app in apps/desktop/release/mac*/bellup.app; do
+            codesign --verify --deep --strict --verbose=2 "$app"
+            codesign --display --verbose=2 "$app" 2>&1 | tee /dev/stderr | grep -q "^Signature=adhoc"
+          done
+      - name: Check file names
+        run: |
+          version="$(jq -r .version apps/desktop/package.json)"
+          ls -l apps/desktop/release/
+          for arch in arm64 x64; do
+            test -f "apps/desktop/release/bellup-${version}-${arch}.dmg"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-dmg-${{ github.event.pull_request.head.sha }}
+          path: apps/desktop/release/*.dmg
+          if-no-files-found: error
+          retention-days: 3
+
+  # 版が上がったときだけ Release を作る。contents: write はこのジョブだけに与える
+  publish:
+    if: github.event_name != 'pull_request'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    # 変数 BELLUP_URL だけを使い、GitHub の Deployment は作らない（preview-checks.yml と同じ）。
+    # staging は保護されたブランチ（main）からしか使えない
+    environment:
+      name: staging
+      deployment: false
+    env:
+      BELLUP_URL: ${{ vars.BELLUP_URL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check whether this version is already published
+        id: version
+        run: |
+          version="$(jq -r .version apps/desktop/package.json)"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::apps/desktop/package.json の version が x.y.z ではありません: ${version}"
+            exit 1
+          fi
+          tag="desktop-v${version}"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          # 終了コード 2 はタグが無いとき。それ以外の失敗（通信など）はそのまま失敗にする
+          status=0
+          git ls-remote --exit-code --tags origin "refs/tags/${tag}" || status=$?
+          if [ "$status" -eq 0 ]; then
+            echo "${tag} は公開済みです。版を上げるまで新しい Release は作りません"
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          elif [ "$status" -eq 2 ]; then
+            echo "${tag} はまだありません。dmg を作って公開します"
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          else
+            exit "$status"
+          fi
+
+      - name: Check BELLUP_URL
+        if: steps.version.outputs.published == 'false'
+        run: |
+          if [ -z "$BELLUP_URL" ]; then
+            echo "::error::GitHub の環境 staging の変数 BELLUP_URL が空です。Terraform の staging_domain を設定して HCP Terraform で apply してから、workflow_dispatch で再実行してください（apps/desktop/README.md「配布（CI）」）"
+            exit 1
+          fi
+          echo "BELLUP_URL=${BELLUP_URL}"
+
+      - if: steps.version.outputs.published == 'false'
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - if: steps.version.outputs.published == 'false'
+        run: mise exec -- pnpm install --frozen-lockfile
+      - name: Build dmg
+        if: steps.version.outputs.published == 'false'
+        run: mise exec -- pnpm desktop:dist:mac
+
+      - name: Check ad-hoc signature
+        if: steps.version.outputs.published == 'false'
+        run: |
+          for app in apps/desktop/release/mac*/bellup.app; do
+            codesign --verify --deep --strict --verbose=2 "$app"
+            codesign --display --verbose=2 "$app" 2>&1 | tee /dev/stderr | grep -q "^Signature=adhoc"
+          done
+
+      - name: Create the release
+        if: steps.version.outputs.published == 'false'
+        working-directory: apps/desktop/release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          assets=("bellup-${VERSION}-arm64.dmg" "bellup-${VERSION}-x64.dmg")
+          for f in "${assets[@]}"; do
+            test -f "$f" || { echo "::error::${f} がありません"; ls -l; exit 1; }
+          done
+          shasum -a 256 "${assets[@]}" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+          notes="$RUNNER_TEMP/release-notes.md"
+          {
+            echo "bellup のデスクトップアプリ（macOS、署名なし）${VERSION}"
+            echo
+            echo "- 開く URL: ${BELLUP_URL}"
+            echo "- コミット: ${GITHUB_SHA}"
+            echo "- ダウンロードと初回の開き方: ${BELLUP_URL}/download"
+            echo
+            echo "Developer ID の署名がないため、初回は macOS に止められます。開き方はダウンロードのページを見てください。"
+          } > "$notes"
+
+          # Web のリリースと Latest を取り合わないよう、Latest にはしない
+          gh release create "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "bellup desktop ${VERSION}" \
+            --notes-file "$notes" \
+            --latest=false \
+            "${assets[@]}" SHA256SUMS.txt
