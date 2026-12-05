@@ -1,0 +1,65 @@
+name: ci
+
+on:
+  pull_request:
+    # タイトルの編集でも再検査する（bootstrap 2）
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  # PR タイトルは main のコミットメッセージになるため、規約で検査する（bootstrap 1.3・2）
+  pr-title:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - run: mise exec -- pnpm install --frozen-lockfile
+      - name: commitlint
+        # タイトルはシェルへ直接展開せず、環境変数で受け取る
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: printf '%s' "$PR_TITLE" | mise exec -- pnpm exec commitlint
+
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: app
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d app"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/app
+      DATABASE_URL_UNPOOLED: postgresql://postgres:postgres@localhost:5432/app
+      BETTER_AUTH_SECRET: ci-only-secret-not-used-outside-ci-0000
+      BETTER_AUTH_URL: http://localhost:3000
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - run: mise current
+      - run: mise exec -- pnpm install --frozen-lockfile
+      - run: mise exec -- pnpm verify
+      # 空の DB にマイグレーションを適用し、schema.prisma に対応するマイグレーションの作り忘れを検出する
+      - name: migrate deploy on empty DB
+        working-directory: apps/web
+        run: mise exec -- pnpm exec prisma migrate deploy
+      - name: detect missing migrations
+        working-directory: apps/web
+        run: mise exec -- pnpm exec prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
