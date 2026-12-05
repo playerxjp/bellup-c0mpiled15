@@ -20,6 +20,14 @@ export const SOURCE_KIND_LABELS: Record<SourceKind, string> = {
   proposal: "提案書",
 };
 
+/** 追加した資料からの引用に付ける印（docs/designdoc/reply-attachments.md の「画面」） */
+export const ATTACHED_SOURCE_LABEL = "この返信で追加";
+
+/** PDF からの引用のページ。「3 ページ」 */
+export function sourcePageLabel(page: number): string {
+  return `${page} ページ`;
+}
+
 /** ①=1、②=2… ⑳ を超えたら (21) のように書く */
 export function refLabel(ref: number): string {
   return ref >= 1 && ref <= 20 ? String.fromCodePoint(0x2460 + ref - 1) : `(${ref})`;
