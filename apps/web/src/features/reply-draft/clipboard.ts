@@ -1,6 +1,3 @@
-// biome-ignore-all lint/correctness/noUnusedFunctionParameters: シグネチャだけを決めた段階。実装するときにこの行を消す
-// 実装は #33。
-
 export type ClipboardState = {
   /** いまのクリップボードの文 */
   clipboard: string;
@@ -13,7 +10,11 @@ export type ClipboardState = {
 /**
  * ウィンドウを開いたときに、クリップボードの文で返信対象を置き換えるか。
  * 空・最後にコピーした返信案と同じ・いまの返信対象と同じ なら false。
+ * 空白だけの文も空として扱う（返信対象としては入力が不正になるため）。
  */
-export function shouldLoadClipboard(state: ClipboardState): boolean {
-  throw new Error("not implemented");
+export function shouldLoadClipboard({ clipboard, currentTarget, lastCopied }: ClipboardState): boolean {
+  if (clipboard.trim() === "") return false;
+  if (lastCopied !== null && clipboard === lastCopied) return false;
+  if (clipboard === currentTarget) return false;
+  return true;
 }
