@@ -38,6 +38,9 @@ export const loginMessages = defineMessages({
   },
 });
 
+// 招待の受け入れ（features/invitation/messages.ts）が日本語の 429 の文を使っているので残す。英語化はその画面の辞書で行う
+export const TOO_MANY_ATTEMPTS_MESSAGE = loginMessages.ja.errors.tooManyAttempts;
+
 /** ログインに失敗した理由のキー。画面が loginMessages[locale].errors[key] で文にする */
 export type SignInErrorKey = keyof (typeof loginMessages)["ja"]["errors"];
 
