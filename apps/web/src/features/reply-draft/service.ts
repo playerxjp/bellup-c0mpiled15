@@ -3,6 +3,7 @@ import { generateCheckedDraft, type ReplyGenerator } from "./ai";
 import { markAttachmentSources, toAttachmentSources } from "./attachments/sources";
 import type { AttachmentInput } from "./attachments/types";
 import { numberCitations, toPlainText } from "./citations";
+import { recordReplyDraftFailure } from "./failure";
 import { loadOrganizationProject, loadProjectChoices, loadReplyContext } from "./match";
 import { buildProvisionalSources, numberProvisionalCitations } from "./provisional";
 import { type ReplyDraftRecord, recordReplyCopy, saveReplyDraft } from "./record";
@@ -181,6 +182,17 @@ export async function createReplyDraft(
   if (!checked.ok) {
     // 失敗の内訳は DB に記録せず、サーバーのログにだけ出す（返信対象などの本文は出さない）
     console.warn("reply draft generation failed", { cause: checked.cause });
+    // 利用状況の「生成の失敗数」のため 1 行記録する（docs/designdoc/admin-console.md の「データ」）。
+    // 記録に失敗しても返信の画面には影響させない
+    try {
+      await recordReplyDraftFailure(deps.db, {
+        organizationId: input.organizationId,
+        userId: input.userId,
+        reason: "generation_failed",
+      });
+    } catch (error) {
+      console.warn("reply draft failure record failed", { error });
+    }
     return { ok: false, reason: "generation_failed" };
   }
 
