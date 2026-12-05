@@ -94,12 +94,17 @@ resource "github_repository_ruleset" "main" {
   }
 }
 
-# issue のラベル。issue テンプレート（.github/ISSUE_TEMPLATE/）が付けるものと揃える
+# issue のラベル。issue テンプレート（.github/ISSUE_TEMPLATE/）が付けるものと、エージェントに渡す状態（AGENTS.md）に揃える
 locals {
   issue_labels = {
-    bug         = { color = "d73a4a", description = "期待どおりに動かない" }
-    enhancement = { color = "a2eeef", description = "新機能・改善" }
-    task        = { color = "c5def5", description = "開発・運用の作業" }
+    bug          = { color = "d73a4a", description = "期待どおりに動かない" }
+    enhancement  = { color = "a2eeef", description = "新機能・改善" }
+    task         = { color = "c5def5", description = "開発・運用の作業" }
+    agent-task   = { color = "bfd4f2", description = "エージェントに渡す 1 PR 分の実装単位" }
+    needs-design = { color = "fbca04", description = "設計メモが未確定。エージェントに渡さない" }
+    agent-ready  = { color = "0e8a16", description = "項目と依存が揃った。エージェントに渡してよい" }
+    blocked      = { color = "e99695", description = "依存する issue のマージ待ち" }
+    needs-human  = { color = "d93f0b", description = "エージェントが止まる条件に当たり、人の判断を待っている" }
   }
 }
 
