@@ -1,19 +1,23 @@
 import "dotenv/config";
 import {
+  type AiProvider,
   createReplyGenerator,
   generateCheckedReply,
   REPLY_EFFORT,
   REPLY_MODEL,
   REPLY_TIMEOUT_MS,
+  resolveAiProvider,
 } from "../src/features/reply-draft/ai";
 import { numberCitations, toPlainText } from "../src/features/reply-draft/citations";
+import { OPENAI_TIMEOUT_MS, resolveOpenAIModel } from "../src/features/reply-draft/openai";
 import type { ReplyPromptInput } from "../src/features/reply-draft/prompt";
 import type { CandidateProject } from "../src/features/reply-draft/types";
 
-// 実際の Claude API で返信案を作り、設計メモの確認項目を表示する（docs/designdoc/reply-draft.md の
-// 「テストで AI の応答を差し替える」）。費用がかかり出力が毎回変わるので CI では実行しない。
+// 実際の AI（`AI_PROVIDER` で選ぶ。未設定なら OpenAI API）で返信案を作り、設計メモの確認項目を表示する
+// （docs/designdoc/reply-draft.md の「テストで AI の応答を差し替える」）。費用がかかり出力が毎回変わるので CI では実行しない。
 //
-//   ANTHROPIC_API_KEY=... pnpm --filter web exec tsx scripts/check-reply-draft.ts
+//   OPENAI_API_KEY=... pnpm --filter web exec tsx scripts/check-reply-draft.ts
+//   AI_PROVIDER=anthropic ANTHROPIC_API_KEY=... pnpm --filter web exec tsx scripts/check-reply-draft.ts
 //
 // 入力はシード（prisma/seed.ts）と同じ B社の例。DB は使わない。日本語 2 例と英語 1 例を 3 回ずつ生成する。
 
@@ -118,15 +122,40 @@ const CASES: { name: string; input: ReplyPromptInput; checks: Check[] }[] = [
   },
 ];
 
+/** プロバイダーごとの API キーの環境変数と、実行例 */
+const PROVIDER_KEYS: Record<AiProvider, { env: string; command: string }> = {
+  openai: {
+    env: "OPENAI_API_KEY",
+    command: "OPENAI_API_KEY=... pnpm --filter web exec tsx scripts/check-reply-draft.ts",
+  },
+  anthropic: {
+    env: "ANTHROPIC_API_KEY",
+    command: "AI_PROVIDER=anthropic ANTHROPIC_API_KEY=... pnpm --filter web exec tsx scripts/check-reply-draft.ts",
+  },
+};
+
 async function main() {
-  if (!process.env.ANTHROPIC_API_KEY) {
-    console.error("ANTHROPIC_API_KEY が設定されていないので実行しません。");
+  const provider = resolveAiProvider(process.env.AI_PROVIDER);
+  if (!provider) {
+    console.error(
+      `AI_PROVIDER=${process.env.AI_PROVIDER} は使えません。openai か anthropic を指定してください（未設定なら openai）。`,
+    );
+    process.exit(2);
+  }
+  const key = PROVIDER_KEYS[provider];
+  if (!process.env[key.env]) {
+    console.error(`AI_PROVIDER=${provider} ですが ${key.env} が設定されていないので実行しません。`);
     console.error("API キーを設定した手元で実行し、出力を PR に貼ってください:");
-    console.error("  ANTHROPIC_API_KEY=... pnpm --filter web exec tsx scripts/check-reply-draft.ts");
+    console.error(`  ${key.command}`);
     process.exit(2);
   }
 
-  console.log(`model=${REPLY_MODEL} effort=${REPLY_EFFORT} timeout=${REPLY_TIMEOUT_MS}ms runs=${RUNS_PER_CASE}`);
+  const timeoutMs = provider === "openai" ? OPENAI_TIMEOUT_MS : REPLY_TIMEOUT_MS;
+  console.log(
+    provider === "openai"
+      ? `provider=openai model=${resolveOpenAIModel(process.env.OPENAI_MODEL)}${process.env.OPENAI_MODEL?.trim() ? "" : `（既定。OPENAI_MODEL で変更可）`} timeout=${timeoutMs}ms runs=${RUNS_PER_CASE}`
+      : `provider=anthropic model=${REPLY_MODEL} effort=${REPLY_EFFORT} timeout=${timeoutMs}ms runs=${RUNS_PER_CASE}`,
+  );
   const generator = createReplyGenerator({ useStub: false });
   const summary: { name: string; run: number; seconds: number; result: string }[] = [];
 
@@ -136,7 +165,7 @@ async function main() {
       const startedAt = performance.now();
       const result = await generateCheckedReply(generator, testCase.input);
       const seconds = (performance.now() - startedAt) / 1000;
-      console.log(`秒数: ${seconds.toFixed(1)}s${seconds > REPLY_TIMEOUT_MS / 1000 ? "（30 秒を超えた）" : ""}`);
+      console.log(`秒数: ${seconds.toFixed(1)}s${seconds > timeoutMs / 1000 ? "（30 秒を超えた）" : ""}`);
 
       if (!result.ok) {
         console.log(`引用の検証: NG（生成の失敗: ${result.cause}）`);

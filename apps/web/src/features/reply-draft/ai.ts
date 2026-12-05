@@ -1,12 +1,14 @@
 import Anthropic, { AnthropicError, APIConnectionTimeoutError, APIError } from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { type ModelOutputInvalidReason, validateModelOutput } from "./citations";
+import { createOpenAIReplyGenerator, lazyOpenAIClient, type OpenAIReplyClient, resolveOpenAIModel } from "./openai";
 import { buildReplyPrompt, type ReplyPromptInput } from "./prompt";
 import { type ModelOutput, modelOutputSchema } from "./schema";
 import { createStubOutput, STUB_MODEL } from "./stub";
 import type { CandidateProject, ReplyGeneration, ReplyGenerationFailure } from "./types";
 
-// Claude API で返信案を作る（docs/designdoc/reply-draft.md の「AI」）。
+// 返信案を作る AI（docs/designdoc/reply-draft.md の「AI」）。環境変数 `AI_PROVIDER` で OpenAI API（既定、
+// `openai.ts`）と Claude API（このファイル）を切り替える。以下は Claude API の説明。
 // structured outputs（`messages.parse` と `zodOutputFormat(modelOutputSchema)`）で文ごとの根拠と引用を返させる。
 // server-side fallback（refusal 時に別のモデルで作り直す）は使わない。beta の API でしか渡せず、
 // 作り直しの分だけ 30 秒を超えやすいため。拒否は生成の失敗として扱う。
@@ -26,15 +28,53 @@ export type ReplyGenerator = {
 /** `createClaudeReplyGenerator` が使うクライアントの部分。Vitest では偽のものを渡す */
 export type ReplyClient = Pick<Anthropic, "messages">;
 
-/** `useStub` が true なら `stub.ts` の固定の応答、false なら Claude API を使う */
+/** 返信案を作る AI。`AI_PROVIDER` の値 */
+export type AiProvider = "openai" | "anthropic";
+export const DEFAULT_AI_PROVIDER: AiProvider = "openai";
+
+/** `AI_PROVIDER` の値（未設定・空なら `openai`）。それ以外の値は設定の誤りとして `null` */
+export function resolveAiProvider(value: string | undefined): AiProvider | null {
+  const provider = value?.trim();
+  if (!provider) return DEFAULT_AI_PROVIDER;
+  return provider === "openai" || provider === "anthropic" ? provider : null;
+}
+
+/**
+ * `useStub` が true なら `stub.ts` の固定の応答、false なら `AI_PROVIDER` で選んだ AI（既定は OpenAI API）を使う。
+ * API キーがない環境（Preview など）や `AI_PROVIDER` の誤りでも、生成するまでは例外にしない。
+ */
 export function createReplyGenerator({ useStub }: { useStub: boolean }): ReplyGenerator {
   if (useStub) return createStubReplyGenerator();
+  const env = { AI_PROVIDER: process.env.AI_PROVIDER, OPENAI_MODEL: process.env.OPENAI_MODEL };
+  return createProviderReplyGenerator(env, {
+    openai: lazyOpenAIClient(),
+    anthropic: lazyClaudeClient(),
+  });
+}
+
+/** `AI_PROVIDER`・`OPENAI_MODEL` に従って生成を選ぶ。Vitest では偽のクライアントを渡す */
+export function createProviderReplyGenerator(
+  env: { AI_PROVIDER?: string; OPENAI_MODEL?: string },
+  clients: { openai: () => OpenAIReplyClient; anthropic: () => ReplyClient },
+): ReplyGenerator {
+  const provider = resolveAiProvider(env.AI_PROVIDER);
+  switch (provider) {
+    case "openai":
+      return createOpenAIReplyGenerator(clients.openai, resolveOpenAIModel(env.OPENAI_MODEL));
+    case "anthropic":
+      return createClaudeReplyGenerator(clients.anthropic);
+    case null:
+      // 起動時ではなく生成時に、設定の誤りとして失敗させる
+      return { generate: async () => ({ ok: false, reason: "api_error" }) };
+  }
+}
+
+function lazyClaudeClient(): () => ReplyClient {
   let client: ReplyClient | undefined;
-  // API キーがない環境（Preview など）でも、生成するまでは例外にしない
-  return createClaudeReplyGenerator(() => {
+  return () => {
     client ??= new Anthropic({ timeout: REPLY_TIMEOUT_MS, maxRetries: 0 });
     return client;
-  });
+  };
 }
 
 export function createStubReplyGenerator(): ReplyGenerator {
