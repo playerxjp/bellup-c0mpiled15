@@ -1,5 +1,10 @@
+import { headers } from "next/headers";
+import { SiteHeader } from "@/components/site-header";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatOrganizationSummary } from "@/features/organization/summary";
+import { auth } from "@/server/auth";
 import { prisma } from "@/server/db";
+import { LogoutButton } from "./login/logout-button";
 
 export const dynamic = "force-dynamic";
 
@@ -8,11 +13,17 @@ export const dynamic = "force-dynamic";
 const showSampleData = process.env.VERCEL_ENV !== "production";
 
 export default async function HomePage() {
+  const session = await auth.api.getSession({ headers: await headers() });
+  const header = <SiteHeader email={session?.user.email} actions={<LogoutButton />} />;
+
   if (!showSampleData) {
     return (
-      <main>
-        <h1>bellup</h1>
-      </main>
+      <>
+        {header}
+        <main className="mx-auto w-full max-w-3xl px-4 py-10">
+          <h1 className="text-2xl font-semibold tracking-tight">bellup</h1>
+        </main>
+      </>
     );
   }
 
@@ -22,18 +33,33 @@ export default async function HomePage() {
   });
 
   return (
-    <main>
-      <h1>bellup</h1>
-      <h2>チーム</h2>
-      {organizations.length === 0 ? (
-        <p>チームがありません。`pnpm setup:dev` でサンプルデータを投入してください。</p>
-      ) : (
-        <ul>
-          {organizations.map((org) => (
-            <li key={org.id}>{formatOrganizationSummary({ name: org.name, memberCount: org._count.members })}</li>
-          ))}
-        </ul>
-      )}
-    </main>
+    <>
+      {header}
+      <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10">
+        <h1 className="text-2xl font-semibold tracking-tight">bellup</h1>
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              <h2>チーム</h2>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {organizations.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                チームがありません。`pnpm setup:dev` でサンプルデータを投入してください。
+              </p>
+            ) : (
+              <ul className="divide-y rounded-md border">
+                {organizations.map((org) => (
+                  <li key={org.id} className="px-4 py-3 text-sm">
+                    {formatOrganizationSummary({ name: org.name, memberCount: org._count.members })}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+      </main>
+    </>
   );
 }
