@@ -6,7 +6,7 @@ import { expect, test } from "@playwright/test";
 test("サンプルデータのチームが表示される", { tag: "@seed" }, async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "bellup" })).toBeVisible();
-  await expect(page.getByText("サンプルチーム（メンバー 1 人）")).toBeVisible();
+  await expect(page.getByText("サンプルチーム（メンバー 2 人）")).toBeVisible();
 });
 
 test("存在しないページは 404 の画面を表示する", async ({ page }) => {

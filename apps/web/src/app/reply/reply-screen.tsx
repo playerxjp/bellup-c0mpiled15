@@ -3,20 +3,32 @@
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@/components/ui/native-select";
+import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { shouldLoadClipboard } from "@/features/reply-draft/clipboard";
 import { detectKeyboardPlatform, isGenerateShortcut, type KeyboardPlatform } from "@/features/reply-draft/keyboard";
-import { generateReplyDraftInputSchema } from "@/features/reply-draft/schema";
-import type { GenerateReplyDraftFieldErrors, ReplyDraftView } from "@/features/reply-draft/types";
+import {
+  generateReplyDraftInputSchema,
+  PROVISIONAL_REPLY_LABELS,
+  type ProjectScope,
+} from "@/features/reply-draft/schema";
+import type {
+  GenerateReplyDraftFieldErrors,
+  NumberedSegment,
+  ProjectChoice,
+  ReplyDraftView,
+} from "@/features/reply-draft/types";
 import { cn } from "@/lib/utils";
 import { generateReplyDraft, recordReplyCopy } from "./actions";
 import { COPIED_MESSAGE, COPY_FAILED_MESSAGE, FAILURE_MESSAGES, refLabel, SOURCE_KIND_LABELS } from "./messages";
 
-// 返信画面の本体（docs/designdoc/reply-draft.md の「画面」「デスクトップアプリと画面の取り決め」）。
+// 返信画面の本体（docs/designdoc/reply-draft.md の「画面」「デスクトップアプリと画面の取り決め」、
+// 仮の案件は docs/designdoc/provisional-reply.md の「画面」）。
 // `window.bellup` があるときだけデスクトップの機能を使い、なければブラウザーとして動く。
 
 type Failure = keyof typeof FAILURE_MESSAGES;
@@ -111,9 +123,10 @@ export function ReplyScreen() {
     recordReplyCopy({ replyDraftId, text, trigger }).catch((error: unknown) => console.error(error));
   }
 
-  async function generate(projectId?: string) {
+  /** `projectId` は選び直したときだけ。`projectScope` は「案件を選び直す」が `contact`、「既存の案件を選ぶ」が `organization` */
+  async function generate(projectId?: string, projectScope?: ProjectScope) {
     if (pendingRef.current) return;
-    const input = { targetText, instruction, ...(projectId ? { projectId } : {}) };
+    const input = { targetText, instruction, ...(projectId ? { projectId, projectScope } : {}) };
     const parsed = generateReplyDraftInputSchema.safeParse(input);
     if (!parsed.success) {
       setFieldErrors(z.flattenError(parsed.error).fieldErrors as GenerateReplyDraftFieldErrors);
@@ -240,7 +253,8 @@ export function ReplyScreen() {
           selectedRef={selectedRef}
           copyText={copyText}
           copyMessage={copyMessage}
-          onSelectProject={(projectId) => void generate(projectId)}
+          onSelectProject={(projectId) => void generate(projectId, "contact")}
+          onChooseExistingProject={(projectId) => void generate(projectId, "organization")}
           onSelectRef={selectRef}
           onChangeCopyText={setCopyText}
           onCopy={() => void copy(copyText, draft.id, "button")}
@@ -257,6 +271,7 @@ function ReplyDraftResult({
   copyText,
   copyMessage,
   onSelectProject,
+  onChooseExistingProject,
   onSelectRef,
   onChangeCopyText,
   onCopy,
@@ -267,12 +282,25 @@ function ReplyDraftResult({
   copyText: string;
   copyMessage: string | null;
   onSelectProject: (projectId: string) => void;
+  onChooseExistingProject: (projectId: string) => void;
   onSelectRef: (ref: number) => void;
   onChangeCopyText: (text: string) => void;
   onCopy: () => void;
 }) {
+  const provisional = draft.matchStatus === "provisional" ? draft.provisional : null;
+  const inferred = draft.contact.status === "inferred";
+
   return (
     <>
+      {provisional && (
+        // 利用者への理由ではないので Alert（role="alert"）は使わない
+        <p
+          data-testid="reply-provisional-notice"
+          className="rounded-lg border border-primary/40 bg-accent px-4 py-3 text-sm font-medium text-accent-foreground"
+        >
+          {PROVISIONAL_REPLY_LABELS.noRegisteredProject}
+        </p>
+      )}
       <Card className="gap-4 py-4 sm:py-6">
         <section aria-labelledby="reply-context-heading" className="grid gap-4">
           <CardHeader className="px-4 sm:px-6">
@@ -285,18 +313,52 @@ function ReplyDraftResult({
           <CardContent className="grid gap-4 px-4 sm:px-6">
             <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2 text-sm">
               <dt className="text-muted-foreground">クライアント</dt>
-              <dd data-testid="reply-client">{draft.client.name}</dd>
+              <dd data-testid="reply-client">
+                {draft.client.status === "inferred" ? <InferredValue value={draft.client.name} /> : draft.client.name}
+              </dd>
               <dt className="text-muted-foreground">相手</dt>
               <dd data-testid="reply-contact">
-                {draft.contact.name}
-                {draft.contact.title && `（${draft.contact.title}）`}
+                {inferred ? (
+                  <InferredValue value={draft.contact.name} />
+                ) : (
+                  <>
+                    {draft.contact.name}
+                    {draft.contact.title && `（${draft.contact.title}）`}
+                  </>
+                )}
               </dd>
+              {inferred && (
+                <>
+                  <dt className="text-muted-foreground">立場</dt>
+                  <dd data-testid="reply-contact-title">
+                    <InferredValue value={draft.contact.title} />
+                  </dd>
+                </>
+              )}
               <dt className="text-muted-foreground">案件</dt>
-              <dd data-testid="reply-project">
-                {draft.project.name}
-                {draft.project.summary && <div className="text-muted-foreground">{draft.project.summary}</div>}
+              <dd data-testid="reply-project" className="grid gap-1">
+                <span className="flex flex-wrap items-center gap-2">
+                  {draft.project.name}
+                  {provisional && <ProvisionalBadge />}
+                </span>
+                {draft.project.summary && (
+                  <span className="flex flex-wrap items-center gap-2 text-muted-foreground">
+                    {draft.project.summary}
+                    {provisional && <ProvisionalBadge />}
+                  </span>
+                )}
               </dd>
             </dl>
+            {provisional && (
+              <ProvisionalDetails provisional={provisional} selectedRef={selectedRef} onSelectRef={onSelectRef} />
+            )}
+            {provisional && draft.projectChoices.length > 0 && (
+              <ExistingProjectSelect
+                choices={draft.projectChoices}
+                pending={pending}
+                onChoose={onChooseExistingProject}
+              />
+            )}
             {draft.projectCandidates.length >= 2 && (
               <div className={fieldClass}>
                 <Label htmlFor="reply-project-select">案件を選び直す</Label>
@@ -346,6 +408,7 @@ function ReplyDraftResult({
                     >
                       <div className="font-medium">
                         {refLabel(source.ref)}{" "}
+                        {/* 返信対象・指示は種類の代わりに「返信対象」「返信の指示」と表示する */}
                         {source.kind ? `${SOURCE_KIND_LABELS[source.kind]}・${source.name}` : source.name}
                       </div>
                       <blockquote className="mt-2 border-l-2 pl-3 whitespace-pre-wrap text-muted-foreground">
@@ -374,31 +437,11 @@ function ReplyDraftResult({
               data-testid="reply-segments"
               className="rounded-md border bg-muted/40 p-3 text-sm leading-relaxed whitespace-pre-wrap"
             >
-              {draft.segments.map((segment, index) => {
-                // 番号は文の末尾の改行より前に置く
-                const body = segment.text.trimEnd();
-                const trailing = segment.text.slice(body.length);
-                return (
-                  // 同じ文が繰り返されることもあり、生成のたびに配列ごと置き換わるので位置をキーにする
-                  // biome-ignore lint/suspicious/noArrayIndexKey: 上のとおり
-                  <span key={index}>
-                    {body}
-                    {segment.refs.map((ref) => (
-                      <button
-                        key={ref}
-                        type="button"
-                        aria-label={`ソース${refLabel(ref)}を表示`}
-                        aria-pressed={ref === selectedRef}
-                        onClick={() => onSelectRef(ref)}
-                        className="mx-0.5 cursor-pointer rounded-sm px-0.5 font-medium text-primary underline-offset-2 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-pressed:bg-primary aria-pressed:text-primary-foreground"
-                      >
-                        {refLabel(ref)}
-                      </button>
-                    ))}
-                    {trailing}
-                  </span>
-                );
-              })}
+              {draft.segments.map((segment, index) => (
+                // 同じ文が繰り返されることもあり、生成のたびに配列ごと置き換わるので位置をキーにする
+                // biome-ignore lint/suspicious/noArrayIndexKey: 上のとおり
+                <SegmentWithRefs key={index} segment={segment} selectedRef={selectedRef} onSelectRef={onSelectRef} />
+              ))}
             </div>
             <div className={fieldClass}>
               <Label htmlFor="reply-copy-text">コピーする文</Label>
@@ -424,5 +467,145 @@ function ReplyDraftResult({
         </section>
       </Card>
     </>
+  );
+}
+
+/** 文と、その文の根拠の ①② のボタン。番号は文の末尾の改行より前に置く */
+function SegmentWithRefs({
+  segment,
+  selectedRef,
+  onSelectRef,
+}: {
+  segment: NumberedSegment;
+  selectedRef: number | null;
+  onSelectRef: (ref: number) => void;
+}) {
+  const body = segment.text.trimEnd();
+  const trailing = segment.text.slice(body.length);
+  return (
+    <span>
+      {body}
+      {segment.refs.map((ref) => (
+        <button
+          key={ref}
+          type="button"
+          aria-label={`ソース${refLabel(ref)}を表示`}
+          aria-pressed={ref === selectedRef}
+          onClick={() => onSelectRef(ref)}
+          className="mx-0.5 cursor-pointer rounded-sm px-0.5 font-medium text-primary underline-offset-2 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+        >
+          {refLabel(ref)}
+        </button>
+      ))}
+      {trailing}
+    </span>
+  );
+}
+
+function ProvisionalBadge() {
+  return <Badge variant="secondary">{PROVISIONAL_REPLY_LABELS.provisional}</Badge>;
+}
+
+/** AI が推測した値。読み取れなければ「不明」。この画面では直せない（登録は #25・#30） */
+function InferredValue({ value }: { value: string | null }) {
+  if (value === null) return <Badge variant="outline">{PROVISIONAL_REPLY_LABELS.unknown}</Badge>;
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      {value}
+      <Badge variant="outline">{PROVISIONAL_REPLY_LABELS.inferred}</Badge>
+    </span>
+  );
+}
+
+/** 仮の案件の「分かっていること」（各項目に ①②）と「確認待ち」 */
+function ProvisionalDetails({
+  provisional,
+  selectedRef,
+  onSelectRef,
+}: {
+  provisional: NonNullable<ReplyDraftView["provisional"]>;
+  selectedRef: number | null;
+  onSelectRef: (ref: number) => void;
+}) {
+  return (
+    <>
+      <Separator />
+      <div className="grid gap-4 text-sm sm:grid-cols-2">
+        <section aria-labelledby="reply-known-heading" className="grid content-start gap-2">
+          <h3 id="reply-known-heading" className="font-medium">
+            {PROVISIONAL_REPLY_LABELS.known}
+          </h3>
+          <ul aria-labelledby="reply-known-heading" className="grid list-disc gap-1 pl-5">
+            {provisional.known.map((item, index) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: 生成のたびに配列ごと置き換わる
+              <li key={index}>
+                <SegmentWithRefs segment={item} selectedRef={selectedRef} onSelectRef={onSelectRef} />
+              </li>
+            ))}
+          </ul>
+        </section>
+        <section aria-labelledby="reply-pending-heading" className="grid content-start gap-2">
+          <h3 id="reply-pending-heading" className="font-medium">
+            {PROVISIONAL_REPLY_LABELS.pending}
+          </h3>
+          {provisional.pending.length === 0 ? (
+            <p className="text-muted-foreground">なし</p>
+          ) : (
+            <ul aria-labelledby="reply-pending-heading" className="grid list-disc gap-1 pl-5">
+              {provisional.pending.map((item, index) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: 生成のたびに配列ごと置き換わる
+                <li key={index}>{item}</li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+    </>
+  );
+}
+
+/** 「既存の案件を選ぶ」。組織のすべての案件をクライアントごとにまとめて出し、選ぶとその案件で作り直す */
+function ExistingProjectSelect({
+  choices,
+  pending,
+  onChoose,
+}: {
+  choices: ProjectChoice[];
+  pending: boolean;
+  onChoose: (projectId: string) => void;
+}) {
+  // 候補はクライアント名・案件名の順に並んでいる（loadProjectChoices）
+  const groups: { clientName: string; projects: ProjectChoice[] }[] = [];
+  for (const choice of choices) {
+    const last = groups.at(-1);
+    if (last && last.clientName === choice.clientName) last.projects.push(choice);
+    else groups.push({ clientName: choice.clientName, projects: [choice] });
+  }
+
+  return (
+    <div className={fieldClass}>
+      <Label htmlFor="reply-existing-project-select">{PROVISIONAL_REPLY_LABELS.chooseExistingProject}</Label>
+      <NativeSelect
+        id="reply-existing-project-select"
+        value=""
+        disabled={pending}
+        onChange={(event) => {
+          if (event.target.value) onChoose(event.target.value);
+        }}
+      >
+        <NativeSelectOption value="" disabled>
+          案件を選んでください
+        </NativeSelectOption>
+        {groups.map((group) => (
+          <NativeSelectOptGroup key={group.clientName} label={group.clientName}>
+            {group.projects.map((project) => (
+              <NativeSelectOption key={project.id} value={project.id}>
+                {project.name}
+              </NativeSelectOption>
+            ))}
+          </NativeSelectOptGroup>
+        ))}
+      </NativeSelect>
+    </div>
   );
 }
