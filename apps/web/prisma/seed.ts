@@ -116,6 +116,84 @@ const OTHER_TEAM_DATA: OrganizationSeed = {
   ],
 };
 
+/**
+ * 英語のデモ用の組織（docs/designdoc/demo-english.md の「データ」）。日本語の B社の例と同じ構成で、
+ * 専用のユーザー（DEMO_EN_USER）だけが所属する。シードのユーザーは所属しない
+ */
+const DEMO_EN_ORG = { name: "Demo Team", slug: "demo-en" };
+/** demo-en の owner。パスワードはシードのユーザーと同じ SEED_USER_PASSWORD */
+const DEMO_EN_USER = { email: "demo-en@example.com", name: "Demo Owner" };
+
+const DEMO_EN_DATA: OrganizationSeed = {
+  client: "Company B",
+  projects: [
+    {
+      name: "Company B - Pilot rollout",
+      summary: "Trial rollout of our SaaS for a team at Company B",
+      sources: [
+        {
+          kind: "internal_chat",
+          name: "Internal Slack - Company B pilot",
+          body: [
+            "Alex: Environment setup for the Company B pilot is on track.",
+            "Sam: Thanks. Let's lock in the schedule.",
+            "Alex: 12/10 is our internal QA. We deliver to Company B on 12/14.",
+            "Sam: Got it. We'll schedule the training after delivery.",
+          ].join("\n"),
+        },
+        {
+          kind: "contract",
+          name: "Signed contract - Company B pilot",
+          body: [
+            'Article 1 (Purpose) This agreement sets out the terms for the trial rollout of our SaaS to a team at Company B (the "Pilot").',
+            "Article 2 (Term) The Pilot runs for three months from the service start date.",
+            "Article 3 (Fees) The fee for the Pilot is JPY 100,000 per month (excluding tax).",
+            "Article 4 (Support) The Pilot includes one initial training session. Additional training will be quoted separately.",
+            "Article 5 (Confidentiality) Neither party will disclose the other party's information obtained through the Pilot to any third party.",
+          ].join("\n"),
+        },
+      ],
+    },
+    {
+      name: "Company B - Company-wide rollout",
+      summary: "Evaluating a company-wide rollout of our SaaS at Company B",
+      sources: [
+        {
+          kind: "proposal",
+          name: "Proposal - Company B company-wide rollout",
+          body: [
+            "Rollout plan for all of Company B.",
+            "Covers about 300 people across all departments.",
+            "Roll out department by department based on the pilot results.",
+            "Monthly pricing based on the number of users.",
+          ].join("\n"),
+        },
+      ],
+    },
+  ],
+  contacts: [
+    {
+      name: "Emily Carter",
+      title: "IT Administrator",
+      email: "emily.carter@company-b.example",
+      projects: ["Company B - Pilot rollout"],
+    },
+    {
+      name: "James Miller",
+      title: "Corporate Planning",
+      email: "james.miller@company-b.example",
+      projects: ["Company B - Pilot rollout", "Company B - Company-wide rollout"],
+    },
+  ],
+};
+
+/** 英語のデモ用の仮の案件の例。メールアドレスは provisional-examples.ts の英語版の返信対象と同じ */
+const DEMO_EN_PROVISIONAL_DATA: OrganizationSeed = {
+  client: "c0mpiled",
+  projects: [],
+  contacts: [{ name: "Togami", title: null, email: "togami@c0mpiled.example", projects: [] }],
+};
+
 async function seedReplyDraftData(organizationId: string, data: OrganizationSeed) {
   const client = await prisma.client.upsert({
     where: { organizationId_name: { organizationId, name: data.client } },
@@ -235,6 +313,18 @@ async function main() {
   await seedReplyDraftData(org.id, SAMPLE_TEAM_DATA);
   await seedReplyDraftData(org.id, SAMPLE_TEAM_PROVISIONAL_DATA);
   await seedReplyDraftData(otherOrg.id, OTHER_TEAM_DATA);
+
+  // 英語のデモ用（docs/designdoc/demo-english.md）。other-team と同じく createOrganization は使わず、
+  // 専用のユーザーだけを owner にする
+  const demoEnUser = await ensureCredentialUser({ ...DEMO_EN_USER, password });
+  const demoEnOrg = await prisma.organization.upsert({
+    where: { slug: DEMO_EN_ORG.slug },
+    create: { id: randomUUID(), ...DEMO_EN_ORG, createdAt: new Date() },
+    update: {},
+  });
+  await ensureMember({ organizationId: demoEnOrg.id, userId: demoEnUser.id, role: "owner" });
+  await seedReplyDraftData(demoEnOrg.id, DEMO_EN_DATA);
+  await seedReplyDraftData(demoEnOrg.id, DEMO_EN_PROVISIONAL_DATA);
   console.log("seeded reply draft sample data");
 }
 
