@@ -119,13 +119,19 @@ describe("createReplyDraft", () => {
     if (!outcome.ok) return;
     const { draft } = outcome;
     expect(draft.id).toBe("draft-1");
-    expect(draft.client).toEqual({ name: "B社" });
-    expect(draft.contact).toEqual({ name: "佐藤 一郎", title: "情報システム担当者" });
+    expect(draft.client).toEqual({ name: "B社", status: "registered" });
+    expect(draft.contact).toEqual({ name: "佐藤 一郎", title: "情報システム担当者", status: "registered" });
     expect(draft.project).toEqual({ id: pilot.id, name: pilot.name, summary: pilot.summary });
     expect(draft.projectCandidates).toEqual([{ id: pilot.id, name: pilot.name }]);
     expect(draft.sources).toEqual([
-      { ref: 1, kind: "internal_chat", name: "社内Slack・B社パイロット", quote: "12/14にB社へ提供" },
-      { ref: 2, kind: "contract", name: "締結済み契約書・B社パイロット", quote: "初回トレーニング1回を含む" },
+      { ref: 1, origin: "source", kind: "internal_chat", name: "社内Slack・B社パイロット", quote: "12/14にB社へ提供" },
+      {
+        ref: 2,
+        origin: "source",
+        kind: "contract",
+        name: "締結済み契約書・B社パイロット",
+        quote: "初回トレーニング1回を含む",
+      },
     ]);
     expect(draft.segments.filter((segment) => segment.refs.length > 0).map((segment) => segment.refs)).toEqual([
       [1],
@@ -281,7 +287,13 @@ describe("createReplyDraft", () => {
       generate: async () => ({
         ok: true,
         model: "claude-opus-5-5",
-        output: { projectId: pilot.id, citations: [], segments: [{ text: "12月14日に提供します。", citationIds: [] }] },
+        output: {
+          projectId: pilot.id,
+          citations: [],
+          segments: [{ text: "12月14日に提供します。", citationIds: [] }],
+          provisional: null,
+          inferredContact: null,
+        },
       }),
     };
 

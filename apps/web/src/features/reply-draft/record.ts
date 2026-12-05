@@ -1,15 +1,23 @@
-import type { RecordReplyCopyInput, SourceKind } from "./schema";
+import type { RecordReplyCopyInput, ReplyDraftMatchStatus, ReplyDraftSourceOrigin, SourceKind } from "./schema";
 import type { Db, NumberedSegment } from "./types";
 
 /** 生成した返信案の記録。相手・案件・資料は生成した時点の写しを持つ */
 export type ReplyDraftRecord = {
   organizationId: string;
   userId: string;
-  contactId: string;
-  projectId: string;
-  clientName: string;
-  contactName: string;
+  /** 登録済みの案件で作ったか、仮の案件で作ったか */
+  matchStatus: ReplyDraftMatchStatus;
+  /** 相手が一致しないとき null */
+  contactId: string | null;
+  /** 仮の案件のとき null */
+  projectId: string | null;
+  /** null = 不明（相手が未登録で読み取れなかった） */
+  clientName: string | null;
+  /** null = 不明 */
+  contactName: string | null;
   contactTitle: string | null;
+  /** クライアント名・相手の名前・立場が AI の推測か */
+  contactInferred: boolean;
   projectName: string;
   projectSummary: string;
   targetText: string;
@@ -17,7 +25,22 @@ export type ReplyDraftRecord = {
   segments: NumberedSegment[];
   /** 番号を除いた返信案 */
   generatedText: string;
-  sources: { ref: number; sourceId: string; kind: SourceKind; name: string; quote: string }[];
+  /** 仮の案件の「分かっていること」。`matched` では null */
+  knownItems: NumberedSegment[] | null;
+  /** 仮の案件の「確認待ち」。`matched` では null */
+  pendingItems: string[] | null;
+  /**
+   * 参照したソース。`origin` が `source` 以外（返信対象・指示）のときは `sourceId`・`kind` が null。
+   * `origin` が `source` のときは `kind` が null にならない
+   */
+  sources: {
+    ref: number;
+    origin: ReplyDraftSourceOrigin;
+    sourceId: string | null;
+    kind: SourceKind | null;
+    name: string;
+    quote: string;
+  }[];
   /** 応答したモデル（スタブは "stub"） */
   model: string;
 };
