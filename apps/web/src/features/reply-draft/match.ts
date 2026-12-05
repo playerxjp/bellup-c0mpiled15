@@ -67,15 +67,26 @@ export function findMatchedContact<T extends MatchableContact>(text: string, con
   );
 }
 
+/** 案件と資料を読むときの select。資料は `organizationId` の組織のものだけを古い順に読む */
+function projectSelect(organizationId: string) {
+  return {
+    id: true,
+    name: true,
+    summary: true,
+    sources: {
+      where: { organizationId },
+      select: { id: true, kind: true, name: true, body: true },
+      orderBy: [{ createdAt: "asc" as const }, { id: "asc" as const }],
+    },
+  };
+}
+
 /**
- * 組織の相手から返信対象の相手を照合し、その相手の案件と資料を読み込む。`organizationId` の組織のものだけを使う。
- * 一致する相手がいない、またはその相手に案件がなければ null。
+ * 組織の相手から返信対象の相手を照合し、照合の結果を返す。`organizationId` の組織のものだけを使う。
+ * 相手が一致し案件が 1 件以上なら `matched`、案件が 0 件なら `contact_only`、一致しなければ `unknown`。
+ * どれも `client`・`contact`・`project` のテーブルには書かない。
  */
-export async function loadMatchCandidates(
-  db: Db,
-  organizationId: string,
-  text: string,
-): Promise<MatchCandidates | null> {
+export async function loadReplyContext(db: Db, organizationId: string, text: string): Promise<ReplyContext> {
   const contacts = await db.contact.findMany({
     where: { organizationId },
     select: {
@@ -90,51 +101,53 @@ export async function loadMatchCandidates(
   });
 
   const contact = findMatchedContact(text, contacts);
-  if (!contact) return null;
+  if (!contact) return { kind: "unknown" };
+
+  const client = { id: contact.client.id, name: contact.client.name };
+  const matchedContact = { id: contact.id, name: contact.name, title: contact.title };
 
   const projects = await db.project.findMany({
     where: { organizationId, contacts: { some: { contactId: contact.id } } },
-    select: {
-      id: true,
-      name: true,
-      summary: true,
-      sources: {
-        where: { organizationId },
-        select: { id: true, kind: true, name: true, body: true },
-        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-      },
-    },
+    select: projectSelect(organizationId),
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   });
-  if (projects.length === 0) return null;
+  if (projects.length === 0) return { kind: "contact_only", client, contact: matchedContact };
 
-  return {
-    client: { id: contact.client.id, name: contact.client.name },
-    contact: { id: contact.id, name: contact.name, title: contact.title },
-    projects,
-  };
+  return { kind: "matched", candidates: { client, contact: matchedContact, projects } };
 }
 
-// --- 仮の案件（docs/designdoc/provisional-reply.md の「型と関数」）。中身は #54 で実装する ---
-
 /**
- * 組織の相手から返信対象の相手を照合し、照合の結果を返す。`organizationId` の組織のものだけを使う。
- * 相手が一致し案件が 1 件以上なら `matched`、案件が 0 件なら `contact_only`、一致しなければ `unknown`。
+ * 組織の相手から返信対象の相手を照合し、その相手の案件と資料を読み込む（#24）。`organizationId` の組織のものだけを使う。
+ * 一致する相手がいない、またはその相手に案件がなければ null。
+ * `service.ts` が `loadReplyContext` に移るまで残す（#56）。
  */
-export async function loadReplyContext(_db: Db, _organizationId: string, _text: string): Promise<ReplyContext> {
-  throw new Error("not implemented");
+export async function loadMatchCandidates(
+  db: Db,
+  organizationId: string,
+  text: string,
+): Promise<MatchCandidates | null> {
+  const context = await loadReplyContext(db, organizationId, text);
+  return context.kind === "matched" ? context.candidates : null;
 }
 
 /** 「既存の案件を選ぶ」の候補。`organizationId` の組織のすべての案件（クライアント名・案件名の順） */
-export async function loadProjectChoices(_db: Db, _organizationId: string): Promise<ProjectChoice[]> {
-  throw new Error("not implemented");
+export async function loadProjectChoices(db: Db, organizationId: string): Promise<ProjectChoice[]> {
+  const projects = await db.project.findMany({
+    where: { organizationId },
+    select: { id: true, name: true, client: { select: { name: true } } },
+    orderBy: [{ client: { name: "asc" } }, { name: "asc" }, { id: "asc" }],
+  });
+  return projects.map(({ id, name, client }) => ({ id, name, clientName: client.name }));
 }
 
 /** 「既存の案件を選ぶ」で選んだ案件と資料、そのクライアント。`organizationId` の組織の案件でなければ null */
 export async function loadOrganizationProject(
-  _db: Db,
-  _organizationId: string,
-  _projectId: string,
+  db: Db,
+  organizationId: string,
+  projectId: string,
 ): Promise<(CandidateProject & { client: { id: string; name: string } }) | null> {
-  throw new Error("not implemented");
+  return db.project.findFirst({
+    where: { id: projectId, organizationId },
+    select: { ...projectSelect(organizationId), client: { select: { id: true, name: true } } },
+  });
 }
