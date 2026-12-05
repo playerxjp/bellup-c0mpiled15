@@ -1,0 +1,10 @@
+pre-commit:
+  jobs:
+    - name: biome-staged
+      glob: "*.{js,jsx,mjs,cjs,ts,tsx,mts,cts,json,jsonc}"
+      run: mise exec -- pnpm exec biome check --no-errors-on-unmatched {staged_files}
+
+commit-msg:
+  jobs:
+    - name: commitlint
+      run: mise exec -- pnpm exec commitlint --edit {1}
