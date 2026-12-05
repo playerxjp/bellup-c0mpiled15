@@ -1,3 +1,4 @@
+import { detectReplyLanguage } from "./language";
 import { INSTRUCTION_SOURCE_ID, REPLY_TARGET_SOURCE_ID, type SourceKind } from "./schema";
 import type { CandidateProject, CandidateSource } from "./types";
 
@@ -49,9 +50,10 @@ const SYSTEM_PROMPT = `あなたは、B2B の営業・カスタマーサクセ�
 - <instruction>: 利用者からの返信の指示（空のこともある）
 - <contact>: 相手とクライアント
 - <projects>: 候補の案件と、案件ごとの資料（<source id="..."> の本文）
+- <language>: 返信を書く言語（ja は日本語、en は英語）
 
 返信の書き方:
-1. 返信対象と同じ言語で書く。返信対象が英語なら英語、日本語なら日本語。
+1. <language> の言語で書く（ja は日本語、en は英語）。
 2. <instruction> があれば、それを最優先する。たとえば「日程は確認中と伝えて」と言われたら、資料に日付があっても日付を確定させない。
 3. 日付・金額・期間・回数などの条件は、資料に書かれている場合だけ書き、その文に根拠の引用を付ける。資料にない場合は書かず、「確認中」（英語なら "being confirmed"）と書く。返信対象に書かれた日付・金額をくり返すときも、資料の根拠がなければ書かない。
 4. 社内向けの予定や事情（社内検証・社内の作業日程・担当者どうしのやり取りなど）は相手に伝えない。社内チャットの資料は、相手に伝えてよい事実（相手への提供日など）の根拠にだけ使う。
@@ -111,7 +113,10 @@ function renderContact(input: ReplyPromptInput): string {
   return `<contact>${input.client.name} の ${input.contact.name}${contactTitle}</contact>`;
 }
 
-/** 返信対象・指示・相手と案件・資料（種類・名前・本文と sourceId）からプロンプトを組み立てる */
+/**
+ * 返信対象・指示・相手と案件・資料（種類・名前・本文と sourceId）からプロンプトを組み立てる。
+ * 返信の言語は返信対象から決めて `<language>` で渡す（docs/designdoc/demo-english.md の「AI」）
+ */
 export function buildReplyPrompt(input: ReplyPromptInput): ReplyPrompt {
   const unregistered = !input.client || !input.contact;
   const additions = [
@@ -128,6 +133,7 @@ export function buildReplyPrompt(input: ReplyPromptInput): ReplyPrompt {
     ...renderAttachments(input.attachments),
     `<target>\n${input.targetText}\n</target>`,
     `<instruction>${input.instruction.trim()}</instruction>`,
+    `<language>${detectReplyLanguage(input.targetText)}</language>`,
     "<target> への返信案を作ってください。",
   ].join("\n\n");
   return { system, user };
