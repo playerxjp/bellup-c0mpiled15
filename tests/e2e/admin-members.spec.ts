@@ -119,11 +119,14 @@ test.describe("owner", () => {
       const dialog = page.getByRole("alertdialog", { name: `${name}さんをチームから外しますか` });
       await expect(dialog).toBeVisible();
       await dialog.getByRole("button", { name: "外す" }).click();
-      await expect(row).toHaveCount(0);
+      // ダイアログが開いている間はほかの要素が aria-hidden になり、役割で探すと行が見えないので、閉じてから文字で確かめる
+      await expect(dialog).toBeHidden();
+      await expect(page.getByText(email)).toHaveCount(0);
 
       // 再表示しても戻らない
       await page.reload();
-      await expect(memberRow(page, name)).toHaveCount(0);
+      await expect(page.getByRole("heading", { name: "メンバー" })).toBeVisible();
+      await expect(page.getByText(email)).toHaveCount(0);
     } finally {
       // 途中で失敗しても、作ったメンバーと招待を残さない（外し済み・受け入れ済みなら何もしない）
       await page.request.post("/api/auth/organization/remove-member", {
