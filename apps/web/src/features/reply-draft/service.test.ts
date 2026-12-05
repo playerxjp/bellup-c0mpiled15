@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createStubReplyGenerator, type ReplyGenerator } from "./ai";
 import { ATTACHMENT_MESSAGES, FILE_BODY_MAX_LENGTH } from "./attachments/schema";
 import type { AttachmentInput } from "./attachments/types";
+import { recordReplyDraftFailure } from "./failure";
 import type { ReplyPromptInput } from "./prompt";
 import {
   STUB_PROVISIONAL_COMMIT_INSTRUCTION,
@@ -24,6 +25,12 @@ import {
   runRecordReplyCopy,
 } from "./service";
 import type { CandidateProject, Db, ReplyGeneration } from "./types";
+
+// 呼ばれた回数を確かめるため、本物の recordReplyDraftFailure を vi.fn で包む
+vi.mock("./failure", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./failure")>();
+  return { recordReplyDraftFailure: vi.fn(actual.recordReplyDraftFailure) };
+});
 
 const actor: ReplyDraftActor = { organizationId: "org-sample", userId: "user-1" };
 
@@ -140,6 +147,10 @@ function fakeDb({
     calls.push("replyDraftCopy.create");
     return { id: "copy-1" };
   });
+  const replyDraftFailureCreate = vi.fn(async () => {
+    calls.push("replyDraftFailure.create");
+    return { id: "failure-1" };
+  });
   // 追加した資料を DB から読まないことを確かめるため、reply_draft_attachment は読み取りのメソッドを置かない
   const fake = {
     client: writes.client,
@@ -148,6 +159,7 @@ function fakeDb({
     replyDraft: { create: replyDraftCreate, findFirst: replyDraftFindFirst },
     replyDraftSource: { createMany: replyDraftSourceCreateMany },
     replyDraftCopy: { create: replyDraftCopyCreate },
+    replyDraftFailure: { create: replyDraftFailureCreate },
     $transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => {
       calls.push("$transaction");
       return fn(fake);
@@ -165,6 +177,7 @@ function fakeDb({
     replyDraftSourceCreateMany,
     replyDraftFindFirst,
     replyDraftCopyCreate,
+    replyDraftFailureCreate,
   };
 }
 
@@ -191,6 +204,7 @@ const briefInstruction = "開始日と研修の条件を短く伝えて";
 
 beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.mocked(recordReplyDraftFailure).mockClear();
 });
 
 afterEach(() => {
@@ -679,6 +693,76 @@ describe("createReplyDraft", () => {
     expect(outcome).toEqual({ ok: false, reason: "generation_failed" });
     expect(replyDraftCreate).not.toHaveBeenCalled();
     expect(console.warn).toHaveBeenLastCalledWith("reply draft generation failed", { cause: "unsupported_fact" });
+  });
+
+  it("AI の失敗（スタブの __fail__）では recordReplyDraftFailure を 1 回呼び、結果は generation_failed のまま", async () => {
+    const { db, replyDraftCreate, replyDraftFailureCreate } = fakeDb();
+
+    const outcome = await createReplyDraft(
+      { db, generator: createStubReplyGenerator() },
+      { ...actor, targetText: satoTarget, instruction: "__fail__" },
+    );
+
+    expect(outcome).toEqual({ ok: false, reason: "generation_failed" });
+    expect(recordReplyDraftFailure).toHaveBeenCalledTimes(1);
+    expect(recordReplyDraftFailure).toHaveBeenCalledWith(db, {
+      organizationId: actor.organizationId,
+      userId: actor.userId,
+      reason: "generation_failed",
+    });
+    // 返信対象や指示の文は記録しない
+    expect(replyDraftFailureCreate).toHaveBeenCalledWith({
+      data: { organizationId: actor.organizationId, userId: actor.userId, reason: "generation_failed" },
+      select: { id: true },
+    });
+    expect(replyDraftCreate).not.toHaveBeenCalled();
+  });
+
+  it("失敗の記録が例外を投げても generation_failed を返し、console.warn だけ出す", async () => {
+    const { db } = fakeDb();
+    const error = new Error("db down");
+    vi.mocked(recordReplyDraftFailure).mockRejectedValueOnce(error);
+
+    const outcome = await createReplyDraft(
+      { db, generator: createStubReplyGenerator() },
+      { ...actor, targetText: satoTarget, instruction: "__fail__" },
+    );
+
+    expect(outcome).toEqual({ ok: false, reason: "generation_failed" });
+    expect(recordReplyDraftFailure).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenLastCalledWith("reply draft failure record failed", { error });
+  });
+
+  it("sources_too_large・project_not_found・成功では recordReplyDraftFailure を呼ばない", async () => {
+    const large: CandidateProject = {
+      ...pilot,
+      sources: [{ ...pilot.sources[0], body: "あ".repeat(SOURCES_TOTAL_MAX_LENGTH + 1) }],
+    };
+    const tooLarge = fakeDb({ projectsByContact: { "contact-sato": [large] } });
+    expect(
+      await createReplyDraft(
+        { db: tooLarge.db, generator: createStubReplyGenerator() },
+        { ...actor, targetText: satoTarget, instruction: briefInstruction },
+      ),
+    ).toEqual({ ok: false, reason: "sources_too_large" });
+
+    const notFound = fakeDb();
+    expect(
+      await createReplyDraft(
+        { db: notFound.db, generator: createStubReplyGenerator() },
+        { ...actor, targetText: satoTarget, instruction: briefInstruction, projectId: "project-missing" },
+      ),
+    ).toEqual({ ok: false, reason: "project_not_found" });
+
+    const succeeded = fakeDb();
+    const outcome = await createReplyDraft(
+      { db: succeeded.db, generator: createStubReplyGenerator() },
+      { ...actor, targetText: satoTarget, instruction: briefInstruction },
+    );
+    expect(outcome.ok).toBe(true);
+
+    expect(recordReplyDraftFailure).not.toHaveBeenCalled();
+    for (const fake of [tooLarge, notFound, succeeded]) expect(fake.replyDraftFailureCreate).not.toHaveBeenCalled();
   });
 });
 
