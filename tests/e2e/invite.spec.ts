@@ -1,5 +1,5 @@
 import { type APIRequestContext, type Browser, expect, test } from "@playwright/test";
-import { SEED_SESSION_FILE } from "./seed-session";
+import { SEED_MEMBER_EMAIL, SEED_MEMBER_SESSION_FILE, SEED_SESSION_FILE } from "./seed-session";
 
 // 招待を受けるページ /invite/<id>（docs/designdoc/admin-console.md の「招待」「画面」、issue #80）。
 // 招待はシードの owner のセッション（auth.setup.ts が保存）から API で作る。ログインはこの spec ではしない
@@ -11,9 +11,6 @@ import { SEED_SESSION_FILE } from "./seed-session";
 const password = process.env.SEED_USER_PASSWORD;
 /** シードのチーム（apps/web/prisma/seed.ts の SAMPLE_ORG） */
 const SAMPLE_TEAM = { name: "サンプルチーム", slug: "sample-team" };
-/** シードの owner（auth.setup.ts と同じ） */
-const SEED_OWNER_EMAIL = process.env.SEED_USER_EMAIL ?? "owner@example.com";
-
 const STAMP = Date.now();
 const UNUSABLE_MESSAGE = "この招待は使えません。管理者にもう一度招待を頼んでください";
 
@@ -160,13 +157,13 @@ test.describe("招待を作ってから開く", () => {
     const email = e2eEmail("other");
     const invitationId = await invite(email);
 
-    // シードの owner のセッション（招待とは別のメールアドレス）。ログインし直す回数を増やさないため、member ではなくこれを使う
-    const context = await browser.newContext({ baseURL, storageState: SEED_SESSION_FILE });
+    // シードの member のセッション（招待とは別のメールアドレス。auth.setup.ts が保存したものを使い、ここではログインしない）
+    const context = await browser.newContext({ baseURL, storageState: SEED_MEMBER_SESSION_FILE });
     const page = await context.newPage();
     try {
       await page.goto(`/invite/${invitationId}`);
       await expect(page.getByText(`招待されたメールアドレス（${email}）でログインし直してください`)).toBeVisible();
-      await expect(page.getByText(SEED_OWNER_EMAIL)).toBeVisible();
+      await expect(page.getByText(SEED_MEMBER_EMAIL)).toBeVisible();
       // 「ログアウト」は押さない（押すと共有のセッションが消え、ほかの spec が失敗する）
       await expect(page.getByRole("button", { name: "ログアウト" })).toBeVisible();
       await expect(page.getByRole("button", { name: "アカウントを作って参加" })).toHaveCount(0);
