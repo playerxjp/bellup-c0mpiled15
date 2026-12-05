@@ -365,7 +365,7 @@ model UsageReportView {
 - 11 は `apps/web/src/app/reply/**` と返信の E2E を触るので、作業中の #56・#61 のマージ後に始める（#28・#29 の残りのタスクとも同時に渡さない）。
 - 1 のマージ後は、招待の無いメールアドレスではアカウントを作れない。E2E でアカウントを作る 3・5 は、先に API で招待を作る。アカウント作成は試行の制限（1 分 5 回、IP ごと）に数えるので、spec ごとに 1〜2 回に抑える。
 - 3・4・6・9 のページは `(console)/layout.tsx`（10）が無くても表示できる。10 が先にマージされていれば、共通のヘッダーが付く。
-- 3〜6・9・10 の E2E は、シードの owner（`SEED_USER_EMAIL`）と member（`member@example.com`）で API からログインする（`auth.spec.ts` と同じ）。member が各管理ページで 404 になることを、それぞれの spec で確かめる。
+- 3〜6・9・10 の E2E は、シードの owner（`SEED_USER_EMAIL`）と member（`member@example.com`）のセッションを使う。spec ごとにはログインせず、Playwright の `setup` プロジェクト（`tests/e2e/auth.setup.ts`）が 1 回ずつ保存した `SEED_SESSION_FILE`（owner）と `SEED_MEMBER_SESSION_FILE`（member）を `storageState` に渡す（#118。ログインの試行は IP ごとに 1 分 5 回まで）。member が各管理ページで 404 になることを、それぞれの spec で確かめる。
 - どの実装タスクも依存（`package.json`・`pnpm-lock.yaml`）を足さない。#66 の部品に無いもの（例: タブ、表）が要るときは、`src/components/ui/` に shadcn の公式のソースと同じ形で足してよいが、依存の追加が要るなら止まって聞く。
 - 8 は Web の画面に触らない。9 は 8 で決めたタグとファイル名（この設計メモ）を前提にし、8 のマージを待たない（配布が無い間は「まだ配布していません」になる）。
 
