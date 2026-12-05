@@ -137,15 +137,34 @@ async function loadPdfjs() {
   return pdfjs;
 }
 
+/** ブラウザーで pdf.js の CMap を配る場所。`pnpm build`・`pnpm dev` の前に pdfjs-dist の `cmaps/` を `public/` の下に写す（apps/web/package.json） */
+export const PDFJS_CMAP_PUBLIC_PATH = "/pdfjs-dist/cmaps/";
+
+/**
+ * pdf.js に渡す CMap の場所（末尾は `/`）。pdf.js はブラウザーでは `fetch`、Node では `fs.readFile` で読む。
+ * - ブラウザー: 同じオリジンの `public/` から配る（CSP の connect-src 'self' に収まる）
+ * - Node（Vitest）: インストールされた pdfjs-dist の `cmaps/` を直接読む。版はいつも pdf.js 本体と一致する
+ */
+function pdfjsCMapUrl(): string {
+  if (typeof window !== "undefined") return new URL(PDFJS_CMAP_PUBLIC_PATH, window.location.origin).href;
+  // `process.getBuiltinModule` は実行時に Node の組み込みモジュールを取る（pdf.js 自身も Node でこの方法を使う）。
+  // 静的な import ではないので、ブラウザー向けのバンドルに node:module は入らない
+  const { createRequire } = process.getBuiltinModule("node:module");
+  const { dirname, join } = process.getBuiltinModule("node:path");
+  const packageJson = createRequire(import.meta.url).resolve("pdfjs-dist/package.json");
+  return `${join(dirname(packageJson), "cmaps")}/`;
+}
+
 /** PDF のページごとの文字列を読む。パスワード付き・壊れたファイルは例外を投げる */
 async function readPdfPages(bytes: Uint8Array): Promise<string[]> {
   const pdfjs = await loadPdfjs();
   // pdf.js は `data` を worker に渡して使えなくするので、写しを渡す。文字を取り出すだけなのでフォントは読み込まない。
-  // cMapUrl を渡さないので、埋め込まれていない日本語フォント（Adobe-Japan1 の定義済み CMap）の文字は取り出せず、
-  // 文字の層のない PDF と同じく unreadable になる
+  // 埋め込まれていない日本語フォント（Adobe-Japan1 などの定義済み CMap）の文字は、pdf.js 同梱の CMap で Unicode にする（#97）
   const loadingTask = pdfjs.getDocument({
     data: bytes.slice(),
     disableFontFace: true,
+    cMapUrl: pdfjsCMapUrl(),
+    cMapPacked: true,
     verbosity: pdfjs.VerbosityLevel.ERRORS,
   });
   try {
