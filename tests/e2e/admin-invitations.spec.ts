@@ -70,12 +70,12 @@ test.describe("招待の画面", () => {
     await page.goto("/admin/invitations");
     await expect(page.getByRole("heading", { name: "招待", exact: true })).toBeVisible();
 
-    await page.getByLabel("メールアドレス").fill(email);
-    await page.getByLabel("役割").selectOption("member");
+    await page.getByLabel("メールアドレス", { exact: true }).fill(email);
+    await page.getByLabel("役割", { exact: true }).selectOption("member");
     await page.getByRole("button", { name: "招待のリンクを作る" }).click();
 
     await expect(page.getByText("招待のリンクを作りました。48 時間以内に本人に渡してください")).toBeVisible();
-    const link = page.getByLabel("招待のリンク");
+    const link = page.getByRole("textbox", { name: "招待のリンク", exact: true });
     await expect(link).toHaveValue(/\/invite\/[^/]+$/);
     const url = new URL(await link.inputValue());
     expect(url.origin).toBe(new URL(page.url()).origin);
@@ -87,7 +87,7 @@ test.describe("招待の画面", () => {
     await expect(row.getByText("サンプル オーナー")).toBeVisible();
 
     // 同じメールアドレス（大文字・前後の空白は同じものとして扱う）でもう一度招待する
-    await page.getByLabel("メールアドレス").fill(`  ${email.toUpperCase()} `);
+    await page.getByLabel("メールアドレス", { exact: true }).fill(`  ${email.toUpperCase()} `);
     await page.getByRole("button", { name: "招待のリンクを作る" }).click();
     await expect(page.getByText("すでに招待しています")).toBeVisible();
     await expect(list.getByRole("listitem", { name: email })).toHaveCount(1);
@@ -102,14 +102,14 @@ test.describe("招待の画面", () => {
   }) => {
     await page.goto("/admin/invitations");
 
-    await page.getByLabel("メールアドレス").fill(SEED_MEMBER_EMAIL);
+    await page.getByLabel("メールアドレス", { exact: true }).fill(SEED_MEMBER_EMAIL);
     await page.getByRole("button", { name: "招待のリンクを作る" }).click();
     await expect(page.getByText("すでにメンバーです")).toBeVisible();
 
-    await page.getByLabel("メールアドレス").fill("not-an-email");
+    await page.getByLabel("メールアドレス", { exact: true }).fill("not-an-email");
     await page.getByRole("button", { name: "招待のリンクを作る" }).click();
     await expect(page.getByText("メールアドレスの形式が正しくありません")).toBeVisible();
-    await expect(page.getByLabel("招待のリンク")).toHaveCount(0);
+    await expect(page.getByRole("textbox", { name: "招待のリンク", exact: true })).toHaveCount(0);
   });
 
   test("member が /admin/invitations を開くと 404", { tag: "@seed" }, async ({ browser, baseURL }) => {
