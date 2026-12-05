@@ -33,12 +33,21 @@ jobs:
       contents: read
     env:
       BELLUP_URL: https://bellup.invalid
+      # electron-builder は PR（GITHUB_BASE_REF がある）では署名を飛ばす。公開と同じ ad-hoc 署名を PR でも試す。
+      # ad-hoc 署名は証明書も秘密も使わず、このジョブは秘密を持たない
+      CSC_FOR_PULL_REQUEST: "true"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
       - run: mise exec -- pnpm install --frozen-lockfile
       - name: Build dmg
         run: mise exec -- pnpm desktop:dist:mac
+      - name: Check ad-hoc signature
+        run: |
+          for app in apps/desktop/release/mac*/bellup.app; do
+            codesign --verify --deep --strict --verbose=2 "$app"
+            codesign --display --verbose=2 "$app" 2>&1 | tee /dev/stderr | grep -q "^Signature=adhoc"
+          done
       - name: Check file names
         run: |
           version="$(jq -r .version apps/desktop/package.json)"
@@ -110,6 +119,14 @@ jobs:
       - name: Build dmg
         if: steps.version.outputs.published == 'false'
         run: mise exec -- pnpm desktop:dist:mac
+
+      - name: Check ad-hoc signature
+        if: steps.version.outputs.published == 'false'
+        run: |
+          for app in apps/desktop/release/mac*/bellup.app; do
+            codesign --verify --deep --strict --verbose=2 "$app"
+            codesign --display --verbose=2 "$app" 2>&1 | tee /dev/stderr | grep -q "^Signature=adhoc"
+          done
 
       - name: Create the release
         if: steps.version.outputs.published == 'false'
