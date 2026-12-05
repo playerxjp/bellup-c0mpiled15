@@ -1,0 +1,22 @@
+{
+  "name": "desktop",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "bellup のデスクトップアプリ（返信画面を開く Electron のシェル）",
+  "author": "bellup",
+  "main": "dist/main.cjs",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/build.mjs && electron .",
+    "dist:mac": "node scripts/build.mjs --release && electron-builder --mac --config electron-builder.yml"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0",
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2"
+  }
+}

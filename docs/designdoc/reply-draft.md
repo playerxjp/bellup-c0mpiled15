@@ -2,7 +2,7 @@
 
 - Issue: #24
 - 状態: 決定
-- 実装: #38（基盤）、#39（照合と記録）、#40（ログイン画面）、#43（AI の生成と引用の検証）
+- 実装: #38（基盤）、#39（照合と記録）、#40（ログイン画面）、#43（AI の生成と引用の検証）、#46（デスクトップアプリ）
 
 ## 背景と目的
 
@@ -25,7 +25,7 @@
   - クリップボードの読み書き。preload の `contextBridge` で `window.bellup` だけを渡す（下の「デスクトップアプリと画面の取り決め」）
   - メニューバー（トレイ）に常駐し、「開く」「ログイン画面を開く」「終了」を置く
 - **安全のための設定。** `contextIsolation: true`・`sandbox: true`・`nodeIntegration: false`。設定した bellup の URL の origin 以外へは移動させず（`will-navigate` で止め、`setWindowOpenHandler` は外部ブラウザーで開く）、IPC は送り元のフレームの origin を確かめてから応じる。
-- **開く URL はビルド時の設定。** 既定は本番の URL、開発では `http://localhost:3000`。Preview は Vercel Authentication で保護されているので、デスクトップアプリからは使わない。
+- **開く URL はビルド時の設定（`BELLUP_URL`）。** 開発では `http://localhost:3000`。本番のプロジェクトがまだないため、配布用のビルド（`pnpm desktop:dist:mac`）では既定値を持たせず `BELLUP_URL` を必須にする（#36 で変更。本番の URL が決まったら既定値にする）。Preview は Vercel Authentication で保護されているので、デスクトップアプリからは使わない。
 - **対象の OS は macOS だけ**（モックは ⌘ 操作）。コードは Windows でも動く書き方にするが、Windows 版の配布と確認は今回の対象外。
 - **配布は署名なしのローカルビルドまで。** 署名・公証（Apple Developer のアカウントが要る）と自動更新は別の issue にする。画面の更新は Web 側で届くので、シェルの更新頻度は低い。
 
