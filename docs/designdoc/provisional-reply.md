@@ -2,7 +2,7 @@
 
 - Issue: #29
 - 状態: 決定
-- 実装: #69（基盤）、#72（照合と記録）
+- 実装: #69（基盤）、#72（照合と記録）、#75（AI と検証）
 
 > #29 は要望メモ #27 の質問に回答がないまま、各問いの推奨を仮決めとして作られた。この設計メモで判断を仰いだ点は、2026-12-05 に依頼者の回答で決めた（末尾の「決めたこと」）。
 
@@ -110,7 +110,7 @@ reply-draft.md の方法（Cookie `bellup_ai_stub=1`、本番では使わない�
 
 ### 実際の AI の出力を確かめるスクリプト
 
-`apps/web/scripts/check-provisional-reply.ts`。reply-draft.md の `check-reply-draft.ts` と同じく、`ANTHROPIC_API_KEY` を設定した手元で人が PR の前に実行し、CI では実行しない。実行方法も `check-reply-draft.ts` に合わせ、依存と `package.json` の script は足さない。DB は使わず、プロンプトの材料を固定で渡す。
+`apps/web/scripts/check-provisional-reply.ts`。reply-draft.md の `check-reply-draft.ts` と同じく、`AI_PROVIDER`（PR #65。未設定なら OpenAI）で選んだ AI の API キー（`OPENAI_API_KEY` か `ANTHROPIC_API_KEY`）を設定した手元で人が PR の前に実行し、CI では実行しない。キーがなければ理由を表示して終わる。実行方法も `check-reply-draft.ts` に合わせ、依存と `package.json` の script は足さない。DB は使わず、プロンプトの材料を固定で渡す。
 
 - 固定の入力（`provisional-examples.ts`）を 3 回ずつ生成する
   - 戸上さんの日本語版（シードと同じく、登録済みで案件 0 件の相手として渡す）
@@ -259,7 +259,7 @@ reply-draft.md のシードに足す（何度実行しても重複しない、`u
 | 仮の案件・推測した相手は案件・相手のテーブルに作られない | Vitest（`createReplyDraft` が `client`・`contact`・`project` に書かない） | 4 |
 | 戸上さんの例をテストとシードで使え、`Fictional demo data` を表示 | `provisional-examples.ts`、シードを 2 回実行して件数が変わらないこと、E2E | 1・4 |
 
-- **人が行うこと。** 実装タスク 3 のマージ前と公開前に `check-provisional-reply.ts` を実行する（`ANTHROPIC_API_KEY` が要る）。
+- **人が行うこと。** 実装タスク 3 のマージ前と公開前に `check-provisional-reply.ts` を実行する（`AI_PROVIDER` で選んだ AI の API キーが要る）。
 - **機能フラグ** は使わない（#24 と同じく、デスクトップアプリを配るまで利用者に届かない）。
 - **切り戻し** は Web を前の版に戻す。列は残っても旧版に影響しない。
 
