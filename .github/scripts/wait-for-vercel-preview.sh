@@ -11,15 +11,18 @@ deadline=$(( $(date +%s) + timeout ))
 last=""
 
 while [ "$(date +%s)" -lt "$deadline" ]; do
+  # Vercel が作った Preview のデプロイだけを見る（環境名は大文字小文字を区別しない）
   ids=$(gh api "repos/${GITHUB_REPOSITORY}/deployments?sha=${sha}&per_page=20" \
-    --jq '.[] | select(.environment | test("^Preview")) | .id')
+    --jq '.[] | select((.environment | test("^preview"; "i")) and .creator.login == "vercel[bot]") | .id')
   states=""
   for id in $ids; do
-    status=$(gh api "repos/${GITHUB_REPOSITORY}/deployments/${id}/statuses?per_page=1" --jq '.[0] // {}')
-    state=$(jq -r '.state // "pending"' <<<"$status")
+    # 後から別の Preview が成功すると、GitHub は前のデプロイを inactive にする。URL は使えるので、成功した記録があれば採用する
+    statuses=$(gh api "repos/${GITHUB_REPOSITORY}/deployments/${id}/statuses?per_page=100")
+    state=$(jq -r '.[0].state // "pending"' <<<"$statuses")
     states="${states} ${id}:${state}"
-    if [ "$state" = "success" ]; then
-      jq -r '.environment_url // .target_url' <<<"$status"
+    url=$(jq -r '[.[] | select(.state == "success" and .creator.login == "vercel[bot]")][0] | (.environment_url // empty)' <<<"$statuses")
+    if [ -n "$url" ]; then
+      echo "$url"
       exit 0
     fi
   done

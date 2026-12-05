@@ -20,7 +20,11 @@ jobs:
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
-    environment: preview
+    # environment の secret だけを使い、GitHub の Deployment は作らない。
+    # 作ると Vercel の「Preview」と同じ環境（名前は大文字小文字を区別しない）に入り、Vercel のデプロイ記録と混ざる
+    environment:
+      name: preview
+      deployment: false
     timeout-minutes: 30
     env:
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
