@@ -1,0 +1,67 @@
+name: 実装タスク（エージェント向け）
+description: 1 つの PR で終わる実装単位を、エージェントがこれだけ読んで着手・完了判定できる形で書く
+labels: ["agent-task"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        エージェントが受け取るのはこの issue とリポジトリだけ。会話や口頭で決めた前提は届かないので、必要なことはすべてここに書く。
+        項目が揃い、依存する issue がマージ済みになったら `agent-ready` ラベルを付けてエージェントに渡す（AGENTS.md「エージェントに渡す issue」）。
+  - type: textarea
+    id: goal
+    attributes:
+      label: 目的
+      description: 1〜2 文で。親 issue の受け入れ条件のうち、どれを満たすか
+      placeholder: 親 #12 の「メンバーがお知らせを作成できる」を満たす業務ロジックを作る
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: 前提・参照
+      description: 親 issue、設計メモの該当節、依存する issue（マージ済みであることが着手の条件）
+      value: |
+        - 親 issue: #
+        - 設計メモ: docs/designdoc/<feature>.md#
+        - 依存: なし
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: 触ってよい範囲
+      description: 変更してよいディレクトリ・ファイル。並列で走る他の issue と重ならないようにする。Prisma のスキーマとマイグレーションは機能ごとに 1 つの issue だけが触る
+      value: |
+        - 触ってよい: apps/web/src/features/<feature>/**
+        - 触らない: apps/web/prisma/**
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: 受け入れ条件
+      description: エージェントが自分で完了を判定できる形で書く。条件ごとに確かめるテスト（Vitest のテスト名、E2E のファイル）を添える。境界（直前・ちょうど・直後など）があれば含める
+      placeholder: |
+        - [ ] 期限切れの入力に `expired` を返す（Vitest: features/<feature>/*.test.ts）
+        - [ ] メンバー以外は requireMembership で弾かれる（Vitest）
+        - [ ] 作成から一覧表示まで通る（E2E: tests/e2e/<feature>.spec.ts）
+    validations:
+      required: true
+  - type: textarea
+    id: out_of_scope
+    attributes:
+      label: 今回の対象外
+      description: 隣の issue が担当すること、今回やらないこと
+    validations:
+      required: true
+  - type: textarea
+    id: stop
+    attributes:
+      label: 止まって人に聞く条件
+      description: この条件に当たったら実装を止め、issue にコメントして `needs-human` を付ける。設計をその場で変えない
+      value: |
+        - 設計メモの API・データの形と合わない実装が必要になったとき
+        - 「触ってよい範囲」の外を変える必要が出たとき
+        - 受け入れ条件どうしが矛盾する、または解釈が 2 通り以上あるとき
+    validations:
+      required: true
