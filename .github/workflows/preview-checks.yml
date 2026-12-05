@@ -1,0 +1,115 @@
+# PR の Preview に対して、PR 専用 DB へのマイグレーションとテストデータ投入、スモークテストを行う（bootstrap 6.1）。
+name: preview-checks
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  deployments: read
+
+concurrency:
+  group: preview-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    # fork からの PR には秘密情報を渡さない。Dependabot の PR は environment の secret を読めないため対象外
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    environment: preview
+    timeout-minutes: 30
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      HEAD_REF: ${{ github.event.pull_request.head.ref }}
+      NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+      # Vercel–Neon 連携が設定した DB とロール（Neon Console → Integrations で確認）
+      NEON_DATABASE: neondb
+      NEON_ROLE: neondb_owner
+      SEED_USER_EMAIL: owner@example.com
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - run: mise exec -- pnpm install --frozen-lockfile
+
+      - name: Wait for the Preview of this commit
+        id: preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "url=$(.github/scripts/wait-for-vercel-preview.sh "$HEAD_SHA")" >> "$GITHUB_OUTPUT"
+
+      # Vercel–Neon 連携が PR ごとに作るブランチ（preview/<Git のブランチ名>）の直接接続の URL を取得する
+      - name: Resolve the PR database
+        id: db
+        run: |
+          branch="preview/${HEAD_REF}"
+          api="https://console.neon.tech/api/v2/projects/${NEON_PROJECT_ID}"
+          auth=(-H "Authorization: Bearer ${NEON_API_KEY}" -H "Accept: application/json")
+          branch_id=""
+          for _ in $(seq 1 20); do
+            branch_id=$(curl -fsS "${auth[@]}" "${api}/branches" \
+              | jq -r --arg name "$branch" '.branches[] | select(.name == $name) | .id' | head -n1)
+            [ -n "$branch_id" ] && break
+            sleep 15
+          done
+          if [ -z "$branch_id" ]; then
+            echo "Neon branch ${branch} was not found (確認不能)" >&2
+            exit 1
+          fi
+          url=$(curl -fsS -G "${auth[@]}" "${api}/connection_uri" \
+            --data-urlencode "branch_id=${branch_id}" \
+            --data-urlencode "database_name=${NEON_DATABASE}" \
+            --data-urlencode "role_name=${NEON_ROLE}" \
+            --data-urlencode "pooled=false" | jq -r '.uri')
+          echo "::add-mask::$url"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Neon branch: ${branch} (${branch_id})"
+
+      - name: Migrate and seed the PR database
+        working-directory: apps/web
+        env:
+          DATABASE_URL: ${{ steps.db.outputs.url }}
+          DATABASE_URL_UNPOOLED: ${{ steps.db.outputs.url }}
+          BETTER_AUTH_SECRET: seed-only-secret-not-used-by-the-preview-app
+          SEED_USER_PASSWORD: ${{ secrets.SEED_USER_PASSWORD }}
+        run: |
+          mise exec -- pnpm exec prisma generate
+          mise exec -- pnpm exec prisma migrate deploy
+          mise exec -- pnpm exec prisma db seed
+
+      - run: mise exec -- pnpm exec playwright install --with-deps chromium
+
+      - name: Smoke test the Preview
+        env:
+          E2E_BASE_URL: ${{ steps.preview.outputs.url }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+          SEED_USER_PASSWORD: ${{ secrets.SEED_USER_PASSWORD }}
+        run: mise exec -- pnpm e2e
+
+      - name: Record the result
+        if: always()
+        env:
+          PREVIEW_URL: ${{ steps.preview.outputs.url }}
+          RESULT: ${{ job.status }}
+        run: |
+          {
+            echo "### Preview checks"
+            echo "- Commit: \`${HEAD_SHA}\`"
+            echo "- Preview: ${PREVIEW_URL:-取得できず（確認不能）}"
+            echo "- Neon branch: \`preview/${HEAD_REF}\`"
+            echo "- Result: ${RESULT}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # トレースは bypass シークレットを使うときは記録しない（playwright.config.ts）。レポートとスクリーンショットだけを残す
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7

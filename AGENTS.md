@@ -21,6 +21,14 @@
 - `verify`: `pnpm verify` のあと、空の DB に `prisma migrate deploy` を適用し、`prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code` でマイグレーションの作り忘れを検出する
 - CI の環境変数: `DATABASE_URL`・`DATABASE_URL_UNPOOLED`（サービスコンテナの PostgreSQL）、`BETTER_AUTH_SECRET`（CI 専用のダミー値）、`BETTER_AUTH_URL`
 
+`.github/workflows/preview-checks.yml` が PR の Preview を検証する（fork と Dependabot の PR は対象外）。
+
+1. PR の最新コミットの Vercel Preview が成功するのを待つ（別のコミットのデプロイは使わない）
+2. Vercel–Neon 連携が作った PR 専用 DB（Neon の `preview/<ブランチ名>`）に `prisma migrate deploy` と `prisma db seed` を実行する
+3. その Preview に `pnpm e2e` を実行する。bypass シークレットで保護を通過し、seed したテストユーザーでログインする
+
+Preview の URL、bypass シークレット、テストユーザーのパスワード、DB の接続先は、PR のコメントやログに出さない。
+
 ## 構成
 
 - `apps/web/src/app/` 画面と API の入口
