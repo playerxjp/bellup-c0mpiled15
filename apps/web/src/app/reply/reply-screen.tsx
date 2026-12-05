@@ -2,10 +2,17 @@
 
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Textarea } from "@/components/ui/textarea";
 import { shouldLoadClipboard } from "@/features/reply-draft/clipboard";
 import { detectKeyboardPlatform, isGenerateShortcut, type KeyboardPlatform } from "@/features/reply-draft/keyboard";
 import { generateReplyDraftInputSchema } from "@/features/reply-draft/schema";
 import type { GenerateReplyDraftFieldErrors, ReplyDraftView } from "@/features/reply-draft/types";
+import { cn } from "@/lib/utils";
 import { generateReplyDraft, recordReplyCopy } from "./actions";
 import { COPIED_MESSAGE, COPY_FAILED_MESSAGE, FAILURE_MESSAGES, refLabel, SOURCE_KIND_LABELS } from "./messages";
 
@@ -14,8 +21,8 @@ import { COPIED_MESSAGE, COPY_FAILED_MESSAGE, FAILURE_MESSAGES, refLabel, SOURCE
 
 type Failure = keyof typeof FAILURE_MESSAGES;
 
-const errorStyle = { color: "#b00020", margin: 0 } as const;
-const fieldStyle = { display: "grid", gap: "0.25rem" } as const;
+const errorClass = "text-sm text-destructive";
+const fieldClass = "grid gap-2";
 
 /** クリップボードに書く。デスクトップアプリでは `window.bellup`、ブラウザーでは `navigator.clipboard` */
 async function writeClipboard(text: string): Promise<void> {
@@ -165,60 +172,66 @@ export function ReplyScreen() {
   const shortcutLabel = platform === "mac" ? "⌘Enter" : "Ctrl+Enter";
 
   return (
-    <main style={{ display: "grid", gap: "1.5rem", maxWidth: "48rem" }}>
-      <h1 style={{ margin: 0 }}>返信案</h1>
+    <main className="mx-auto grid w-full max-w-3xl gap-4 px-4 py-4 sm:gap-6 sm:py-6">
+      <h1 className="text-2xl font-semibold tracking-tight">返信案</h1>
 
-      <form onSubmit={onSubmit} style={{ display: "grid", gap: "0.75rem" }} noValidate>
-        <div style={fieldStyle}>
-          <label htmlFor="reply-target-text">返信対象</label>
-          <textarea
-            id="reply-target-text"
-            name="targetText"
-            rows={8}
-            value={targetText}
-            onChange={(event) => setTargetText(event.target.value)}
-            onKeyDown={onShortcut}
-            aria-invalid={fieldErrors.targetText ? true : undefined}
-            aria-describedby={fieldErrors.targetText ? "targetText-error" : undefined}
-          />
-        </div>
-        {fieldErrors.targetText && (
-          <p id="targetText-error" role="alert" style={errorStyle}>
-            {fieldErrors.targetText[0]}
-          </p>
-        )}
+      <Card className="gap-4 py-4 sm:py-6">
+        <CardContent className="px-4 sm:px-6">
+          <form onSubmit={onSubmit} className="grid gap-4" noValidate>
+            <div className={fieldClass}>
+              <Label htmlFor="reply-target-text">返信対象</Label>
+              <Textarea
+                id="reply-target-text"
+                name="targetText"
+                rows={8}
+                className="field-sizing-fixed max-h-[50vh] min-h-32"
+                value={targetText}
+                onChange={(event) => setTargetText(event.target.value)}
+                onKeyDown={onShortcut}
+                aria-invalid={fieldErrors.targetText ? true : undefined}
+                aria-describedby={fieldErrors.targetText ? "targetText-error" : undefined}
+              />
+              {fieldErrors.targetText && (
+                <p id="targetText-error" role="alert" className={errorClass}>
+                  {fieldErrors.targetText[0]}
+                </p>
+              )}
+            </div>
 
-        <div style={fieldStyle}>
-          <label htmlFor="reply-instruction">返信の指示（任意）</label>
-          <textarea
-            id="reply-instruction"
-            ref={instructionRef}
-            name="instruction"
-            rows={2}
-            value={instruction}
-            onChange={(event) => setInstruction(event.target.value)}
-            onKeyDown={onShortcut}
-            aria-invalid={fieldErrors.instruction ? true : undefined}
-            aria-describedby={fieldErrors.instruction ? "instruction-error" : undefined}
-          />
-        </div>
-        {fieldErrors.instruction && (
-          <p id="instruction-error" role="alert" style={errorStyle}>
-            {fieldErrors.instruction[0]}
-          </p>
-        )}
+            <div className={fieldClass}>
+              <Label htmlFor="reply-instruction">返信の指示（任意）</Label>
+              <Textarea
+                id="reply-instruction"
+                ref={instructionRef}
+                name="instruction"
+                rows={2}
+                className="field-sizing-fixed min-h-16"
+                value={instruction}
+                onChange={(event) => setInstruction(event.target.value)}
+                onKeyDown={onShortcut}
+                aria-invalid={fieldErrors.instruction ? true : undefined}
+                aria-describedby={fieldErrors.instruction ? "instruction-error" : undefined}
+              />
+              {fieldErrors.instruction && (
+                <p id="instruction-error" role="alert" className={errorClass}>
+                  {fieldErrors.instruction[0]}
+                </p>
+              )}
+            </div>
 
-        <div>
-          <button type="submit" disabled={pending}>
-            {pending ? "生成中…" : `返信案を生成（${shortcutLabel}）`}
-          </button>
-        </div>
-        {failure && (
-          <p role="alert" style={errorStyle}>
-            {FAILURE_MESSAGES[failure]}
-          </p>
-        )}
-      </form>
+            <div>
+              <Button type="submit" disabled={pending} className="w-full sm:w-auto">
+                {pending ? "生成中…" : `返信案を生成（${shortcutLabel}）`}
+              </Button>
+            </div>
+            {failure && (
+              <Alert variant="destructive">
+                <AlertDescription>{FAILURE_MESSAGES[failure]}</AlertDescription>
+              </Alert>
+            )}
+          </form>
+        </CardContent>
+      </Card>
 
       {draft && (
         <ReplyDraftResult
@@ -260,133 +273,155 @@ function ReplyDraftResult({
 }) {
   return (
     <>
-      <section aria-labelledby="reply-context-heading" style={{ display: "grid", gap: "0.5rem" }}>
-        <h2 id="reply-context-heading" style={{ margin: 0, fontSize: "1.1rem" }}>
-          相手と案件
-        </h2>
-        <dl style={{ display: "grid", gridTemplateColumns: "max-content 1fr", gap: "0.25rem 1rem", margin: 0 }}>
-          <dt>クライアント</dt>
-          <dd style={{ margin: 0 }} data-testid="reply-client">
-            {draft.client.name}
-          </dd>
-          <dt>相手</dt>
-          <dd style={{ margin: 0 }} data-testid="reply-contact">
-            {draft.contact.name}
-            {draft.contact.title && `（${draft.contact.title}）`}
-          </dd>
-          <dt>案件</dt>
-          <dd style={{ margin: 0 }} data-testid="reply-project">
-            {draft.project.name}
-            {draft.project.summary && <div style={{ color: "#555" }}>{draft.project.summary}</div>}
-          </dd>
-        </dl>
-        {draft.projectCandidates.length >= 2 && (
-          <div style={fieldStyle}>
-            <label htmlFor="reply-project-select">案件を選び直す</label>
-            <select
-              id="reply-project-select"
-              value={draft.project.id}
-              disabled={pending}
-              onChange={(event) => onSelectProject(event.target.value)}
-            >
-              {draft.projectCandidates.map((project) => (
-                <option key={project.id} value={project.id}>
-                  {project.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-      </section>
-
-      <section aria-labelledby="reply-sources-heading" style={{ display: "grid", gap: "0.5rem" }}>
-        <h2 id="reply-sources-heading" style={{ margin: 0, fontSize: "1.1rem" }}>
-          この返信で参照したソース
-        </h2>
-        {draft.sources.length === 0 ? (
-          <p style={{ margin: 0 }}>参照したソースはありません</p>
-        ) : (
-          <ol aria-labelledby="reply-sources-heading" style={{ listStyle: "none", padding: 0, margin: 0 }}>
-            {draft.sources.map((source) => {
-              const selected = source.ref === selectedRef;
-              return (
-                <li
-                  key={source.ref}
-                  id={`reply-source-${source.ref}`}
-                  aria-current={selected ? "true" : undefined}
-                  style={{
-                    padding: "0.5rem",
-                    marginBottom: "0.5rem",
-                    border: selected ? "2px solid #1a73e8" : "1px solid #ddd",
-                    background: selected ? "#e8f0fe" : "transparent",
-                    borderRadius: "4px",
-                  }}
+      <Card className="gap-4 py-4 sm:py-6">
+        <section aria-labelledby="reply-context-heading" className="grid gap-4">
+          <CardHeader className="px-4 sm:px-6">
+            <CardTitle>
+              <h2 id="reply-context-heading" className="text-base">
+                相手と案件
+              </h2>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-4 px-4 sm:px-6">
+            <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2 text-sm">
+              <dt className="text-muted-foreground">クライアント</dt>
+              <dd data-testid="reply-client">{draft.client.name}</dd>
+              <dt className="text-muted-foreground">相手</dt>
+              <dd data-testid="reply-contact">
+                {draft.contact.name}
+                {draft.contact.title && `（${draft.contact.title}）`}
+              </dd>
+              <dt className="text-muted-foreground">案件</dt>
+              <dd data-testid="reply-project">
+                {draft.project.name}
+                {draft.project.summary && <div className="text-muted-foreground">{draft.project.summary}</div>}
+              </dd>
+            </dl>
+            {draft.projectCandidates.length >= 2 && (
+              <div className={fieldClass}>
+                <Label htmlFor="reply-project-select">案件を選び直す</Label>
+                <NativeSelect
+                  id="reply-project-select"
+                  value={draft.project.id}
+                  disabled={pending}
+                  onChange={(event) => onSelectProject(event.target.value)}
                 >
-                  <div>
-                    {refLabel(source.ref)} {SOURCE_KIND_LABELS[source.kind]}・{source.name}
-                  </div>
-                  <blockquote style={{ margin: "0.25rem 0 0 1rem" }}>{source.quote}</blockquote>
-                </li>
-              );
-            })}
-          </ol>
-        )}
-      </section>
+                  {draft.projectCandidates.map((project) => (
+                    <NativeSelectOption key={project.id} value={project.id}>
+                      {project.name}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              </div>
+            )}
+          </CardContent>
+        </section>
+      </Card>
 
-      <section aria-labelledby="reply-draft-heading" style={{ display: "grid", gap: "0.5rem" }}>
-        <h2 id="reply-draft-heading" style={{ margin: 0, fontSize: "1.1rem" }}>
-          返信案
-        </h2>
-        <div
-          data-testid="reply-segments"
-          style={{ whiteSpace: "pre-wrap", border: "1px solid #ddd", padding: "0.5rem" }}
-        >
-          {draft.segments.map((segment, index) => {
-            // 番号は文の末尾の改行より前に置く
-            const body = segment.text.trimEnd();
-            const trailing = segment.text.slice(body.length);
-            return (
-              // 同じ文が繰り返されることもあり、生成のたびに配列ごと置き換わるので位置をキーにする
-              // biome-ignore lint/suspicious/noArrayIndexKey: 上のとおり
-              <span key={index}>
-                {body}
-                {segment.refs.map((ref) => (
-                  <button
-                    key={ref}
-                    type="button"
-                    aria-label={`ソース${refLabel(ref)}を表示`}
-                    aria-pressed={ref === selectedRef}
-                    onClick={() => onSelectRef(ref)}
-                    style={{ border: "none", background: "none", padding: 0, color: "#1a73e8", cursor: "pointer" }}
-                  >
-                    {refLabel(ref)}
-                  </button>
-                ))}
-                {trailing}
-              </span>
-            );
-          })}
-        </div>
-        <div style={fieldStyle}>
-          <label htmlFor="reply-copy-text">コピーする文</label>
-          <textarea
-            id="reply-copy-text"
-            rows={8}
-            value={copyText}
-            onChange={(event) => onChangeCopyText(event.target.value)}
-          />
-        </div>
-        <div>
-          <button type="button" onClick={onCopy} disabled={copyText === ""}>
-            コピー
-          </button>
-        </div>
-        {copyMessage && (
-          <p role="status" style={{ margin: 0 }}>
-            {copyMessage}
-          </p>
-        )}
-      </section>
+      <Card className="gap-4 py-4 sm:py-6">
+        <section aria-labelledby="reply-sources-heading" className="grid gap-4">
+          <CardHeader className="px-4 sm:px-6">
+            <CardTitle>
+              <h2 id="reply-sources-heading" className="text-base">
+                この返信で参照したソース
+              </h2>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="px-4 sm:px-6">
+            {draft.sources.length === 0 ? (
+              <p className="text-sm text-muted-foreground">参照したソースはありません</p>
+            ) : (
+              <ol aria-labelledby="reply-sources-heading" className="grid gap-2">
+                {draft.sources.map((source) => {
+                  const selected = source.ref === selectedRef;
+                  return (
+                    <li
+                      key={source.ref}
+                      id={`reply-source-${source.ref}`}
+                      aria-current={selected ? "true" : undefined}
+                      className={cn(
+                        "scroll-mt-4 rounded-md border p-3 text-sm transition-colors",
+                        selected && "border-primary bg-accent ring-2 ring-ring/50",
+                      )}
+                    >
+                      <div className="font-medium">
+                        {refLabel(source.ref)} {SOURCE_KIND_LABELS[source.kind]}・{source.name}
+                      </div>
+                      <blockquote className="mt-2 border-l-2 pl-3 whitespace-pre-wrap text-muted-foreground">
+                        {source.quote}
+                      </blockquote>
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+          </CardContent>
+        </section>
+      </Card>
+
+      <Card className="gap-4 py-4 sm:py-6">
+        <section aria-labelledby="reply-draft-heading" className="grid gap-4">
+          <CardHeader className="px-4 sm:px-6">
+            <CardTitle>
+              <h2 id="reply-draft-heading" className="text-base">
+                返信案
+              </h2>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-4 px-4 sm:px-6">
+            <div
+              data-testid="reply-segments"
+              className="rounded-md border bg-muted/40 p-3 text-sm leading-relaxed whitespace-pre-wrap"
+            >
+              {draft.segments.map((segment, index) => {
+                // 番号は文の末尾の改行より前に置く
+                const body = segment.text.trimEnd();
+                const trailing = segment.text.slice(body.length);
+                return (
+                  // 同じ文が繰り返されることもあり、生成のたびに配列ごと置き換わるので位置をキーにする
+                  // biome-ignore lint/suspicious/noArrayIndexKey: 上のとおり
+                  <span key={index}>
+                    {body}
+                    {segment.refs.map((ref) => (
+                      <button
+                        key={ref}
+                        type="button"
+                        aria-label={`ソース${refLabel(ref)}を表示`}
+                        aria-pressed={ref === selectedRef}
+                        onClick={() => onSelectRef(ref)}
+                        className="mx-0.5 cursor-pointer rounded-sm px-0.5 font-medium text-primary underline-offset-2 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+                      >
+                        {refLabel(ref)}
+                      </button>
+                    ))}
+                    {trailing}
+                  </span>
+                );
+              })}
+            </div>
+            <div className={fieldClass}>
+              <Label htmlFor="reply-copy-text">コピーする文</Label>
+              <Textarea
+                id="reply-copy-text"
+                rows={8}
+                className="field-sizing-fixed max-h-[50vh] min-h-32"
+                value={copyText}
+                onChange={(event) => onChangeCopyText(event.target.value)}
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button type="button" onClick={onCopy} disabled={copyText === ""}>
+                コピー
+              </Button>
+              {copyMessage && (
+                <p role="status" className="text-sm text-muted-foreground">
+                  {copyMessage}
+                </p>
+              )}
+            </div>
+          </CardContent>
+        </section>
+      </Card>
     </>
   );
 }
