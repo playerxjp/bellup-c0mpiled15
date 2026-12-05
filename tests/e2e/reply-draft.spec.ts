@@ -1,10 +1,10 @@
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
+import { SEED_SESSION_FILE } from "./seed-session";
 
 // 返信画面（docs/designdoc/reply-draft.md の「画面」「検証と公開」、issue #37）。
 // AI の代わりにスタブ（Cookie bellup_ai_stub=1）を使い、シードの B社の例（すべて架空のデータ）だけを画面に出す。
 // パスワードは環境変数 SEED_USER_PASSWORD から受け取り、リポジトリに書かない。
 
-const email = process.env.SEED_USER_EMAIL ?? "owner@example.com";
 const password = process.env.SEED_USER_PASSWORD;
 
 const SATO_TARGET = [
@@ -55,22 +55,8 @@ async function clipboardWrites(page: Page): Promise<string[]> {
   return page.evaluate(() => (window as unknown as { __bellupWrites: string[] }).__bellupWrites);
 }
 
-// ログインの試行は IP ごとに 1 分 5 回まで（apps/web/src/server/auth/index.ts）。auth.spec.ts・login.spec.ts の分と
-// 合わせて上限を超えないよう、ログインは chromium のワーカーで 1 回だけ行い、Cookie を使い回す。
-let sessionCookies: Awaited<ReturnType<BrowserContext["cookies"]>> | null = null;
-
-async function signIn(context: BrowserContext, baseURL: string | undefined) {
-  if (!sessionCookies) {
-    const response = await context.request.post("/api/auth/sign-in/email", {
-      headers: { origin: baseURL ?? "" },
-      data: { email, password },
-    });
-    expect(response.status()).toBe(200);
-    sessionCookies = await context.cookies();
-  } else {
-    await context.addCookies(sessionCookies);
-  }
-  // AI の代わりにスタブを使う（本番では Cookie があっても使わない）
+/** AI の代わりにスタブを使う（本番では Cookie があっても使わない） */
+async function useAiStub(context: BrowserContext, baseURL: string | undefined) {
   await context.addCookies([{ name: "bellup_ai_stub", value: "1", url: baseURL ?? "http://localhost:3000" }]);
 }
 
@@ -87,10 +73,13 @@ test("未ログインで /reply を開くと /login?next=/reply に移る", asyn
 });
 
 test.describe("ログイン後", () => {
+  // ログインは auth.setup.ts で 1 回だけ行い、保存したセッションを使い回す（ログインの試行は 1 分 5 回まで）
+  test.use({ storageState: SEED_SESSION_FILE });
+
   test.beforeEach(async ({ context, baseURL }, testInfo) => {
     test.skip(!password, "SEED_USER_PASSWORD が未設定");
-    test.skip(testInfo.project.name !== "chromium", "ログインの試行回数を上限内に収めるため chromium だけで実行する");
-    await signIn(context, baseURL);
+    test.skip(testInfo.project.name !== "chromium", "返信画面はデスクトップアプリの窓で開くので、chromium で確かめる");
+    await useAiStub(context, baseURL);
   });
 
   test("B社の例: 開くと返信対象が入り、Ctrl+Enter で生成して ①② を表示・強調し、番号なしの文をコピーする", {
@@ -167,7 +156,7 @@ test.describe("ログイン後", () => {
     await expect(page.getByText("この返信で参照したソース")).toHaveCount(0);
   });
 
-  test("田中さんの例で案件を選び直して作り直せ、別のチームの案件は出ない。一致しない返信対象では理由が出る", {
+  test("田中さんの例で案件を選び直して作り直せ、別のチームの案件は出ない。一致しない返信対象では仮の案件になる", {
     tag: "@seed",
   }, async ({ page }) => {
     await page.goto("/reply");
@@ -186,10 +175,11 @@ test.describe("ログイン後", () => {
     await expect(page.getByTestId("reply-segments")).toContainText("確認中");
     await expect(page.getByText("別チームの案件")).toHaveCount(0);
 
-    // 一致する相手がいない返信対象
+    // 一致する相手がいない返信対象は、理由を出さずに仮の案件で作る（docs/designdoc/provisional-reply.md）
     await targetField(page).fill("From: 山田 太郎 <yamada@unknown.example>\n見積もりをお願いします。");
     await targetField(page).press("Control+Enter");
-    await expect(page.getByRole("alert").filter({ hasText: "登録済みの案件が見つかりません" })).toBeVisible();
+    await expect(page.getByTestId("reply-provisional-notice")).toHaveText("登録済みの案件はありません（仮の案件）");
+    await expect(page.getByText("登録済みの案件が見つかりません")).toHaveCount(0);
   });
 
   test("20,001 文字で理由が出る。スタブの失敗で理由が出て、入力が残る", { tag: "@seed" }, async ({ page }) => {
