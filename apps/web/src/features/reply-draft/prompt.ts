@@ -1,8 +1,10 @@
-import type { SourceKind } from "./schema";
-import type { CandidateProject } from "./types";
+import { INSTRUCTION_SOURCE_ID, REPLY_TARGET_SOURCE_ID, type SourceKind } from "./schema";
+import type { CandidateProject, CandidateSource } from "./types";
 
 // 返信案を作るプロンプト（docs/designdoc/reply-draft.md の「AI」）。
 // system は毎回同じ文にして、返信対象・指示・資料は user に入れる。
+// 仮の案件（docs/designdoc/provisional-reply.md の「AI の出力」）を許すときと相手が未登録のときだけ、
+// system の末尾に決まった指示を足す。どちらでもなければ #24 と同じプロンプトになる。
 
 /** AI に渡す材料 */
 export type ReplyPromptInput = {
@@ -21,6 +23,11 @@ export type ReplyPromptInput = {
    * 省略は false（#24 の呼び出し元と `scripts/check-reply-draft.ts` を変えないため）
    */
   allowProvisional?: boolean;
+  /**
+   * この返信で追加した資料（`toAttachmentSources` で `attachment:N` の id を振ったもの）。
+   * 案件の資料とは別の節に 1 回だけ載せる。省略は空と同じ（docs/designdoc/reply-attachments.md の「AI」）
+   */
+  attachments?: CandidateSource[];
 };
 
 export type ReplyPrompt = {
@@ -76,17 +83,43 @@ function renderProject(project: CandidateProject): string {
   ].join("\n");
 }
 
+/** 仮の案件を許すときに足す指示（provisional-reply.md の「プロンプトに足す指示」） */
+const PROVISIONAL_PROMPT = `仮の案件:
+- 候補の案件があっても、<target> の内容がどれにも当てはまらなければ projectId を null にし、provisional を埋める。候補の案件がなければ必ず projectId を null にする。projectId が null でないときは provisional を null にする。
+- provisional.projectName は依頼の内容が分かる短い名前（例「c0mpiled-15 審査員参加」）、projectSummary は 1 文の概要（例「ハッカソンの審査員としての参加」）にする。
+- 仮の案件では、返信案と「分かっていること」（provisional.known）の根拠に使えるのは返信対象と指示だけ。citations の sourceId は "${REPLY_TARGET_SOURCE_ID}"（<target> の本文）か "${INSTRUCTION_SOURCE_ID}"（<instruction> の本文。空なら使えない）にし、<projects> の資料は引用しない。quote は <target>・<instruction> の本文から連続した部分をそのまま写す。
+- provisional.known には返信対象・指示から分かっていることを書き、各項目の citationIds に根拠の引用を 1 つ以上付ける。
+- provisional.pending には確認が必要なこと（日程・条件など）を書く。<instruction> に「確認する」と書かれたこと（例「日程を確認する」）は必ず入れる。
+- 参加する・引き受ける・日時・金額・条件を確定させる文（例「参加します」「お引き受けします」"I will attend" "I confirm"）は書かない。参加の意向（例「ぜひ参加したいと考えております」"I would love to join"）と、確認して改めて連絡すること（例「確認のうえ改めてご連絡いたします」"I will confirm and get back to you"）に留める。ただし <instruction> がはっきり確定を求めたとき（例「参加すると伝えて」）は、その文に <instruction> の引用を根拠に付けて書いてよい。
+- 相手の名前が <target> から分からなければ、宛名を書かない。`;
+
+/** 相手が未登録のときに足す指示 */
+const UNREGISTERED_CONTACT_PROMPT = `未登録の相手:
+- <contact> が未登録なので、inferredContact に <target> から読み取ったクライアント名（clientName）・相手の名前（contactName）・立場（contactTitle）を入れる。読み取れない項目は null にし、推測で埋めない。
+- 相手の名前が <target> から分からなければ、宛名を書かない。`;
+
+function renderContact(input: ReplyPromptInput): string {
+  if (!input.client || !input.contact) return "<contact>未登録（<target> から読み取る）</contact>";
+  const contactTitle = input.contact.title ? `（${input.contact.title}）` : "";
+  return `<contact>${input.client.name} の ${input.contact.name}${contactTitle}</contact>`;
+}
+
 /** 返信対象・指示・相手と案件・資料（種類・名前・本文と sourceId）からプロンプトを組み立てる */
 export function buildReplyPrompt(input: ReplyPromptInput): ReplyPrompt {
-  // 仮の案件（相手が未登録）のプロンプトは #55 で実装する
-  if (!input.client || !input.contact) throw new Error("not implemented");
-  const contactTitle = input.contact.title ? `（${input.contact.title}）` : "";
+  const unregistered = !input.client || !input.contact;
+  const additions = [
+    ...(input.allowProvisional ? [PROVISIONAL_PROMPT] : []),
+    ...(unregistered ? [UNREGISTERED_CONTACT_PROMPT] : []),
+  ];
+  const system = [SYSTEM_PROMPT, ...additions].join("\n\n");
+  const projects =
+    input.projects.length > 0 ? input.projects.map(renderProject).join("\n") : "（候補の案件はありません）";
   const user = [
-    `<contact>${input.client.name} の ${input.contact.name}${contactTitle}</contact>`,
-    `<projects>\n${input.projects.map(renderProject).join("\n")}\n</projects>`,
+    renderContact(input),
+    `<projects>\n${projects}\n</projects>`,
     `<target>\n${input.targetText}\n</target>`,
     `<instruction>${input.instruction.trim()}</instruction>`,
     "<target> への返信案を作ってください。",
   ].join("\n\n");
-  return { system: SYSTEM_PROMPT, user };
+  return { system, user };
 }
