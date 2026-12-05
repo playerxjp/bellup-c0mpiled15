@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { attachmentsInputSchema } from "./attachments/schema";
 
 // 返信案の入力と AI の出力のスキーマ（docs/designdoc/reply-draft.md の「API」「AI」、
 // 仮の案件は docs/designdoc/provisional-reply.md の「AI の出力」「型と関数」）。
@@ -89,6 +90,8 @@ export const generateReplyDraftInputSchema = z.object({
   projectId: z.string().min(1).optional(),
   /** `projectId` の範囲。「案件を選び直す」は `contact`（既定）、「既存の案件を選ぶ」は `organization` */
   projectScope: projectScopeSchema.default("contact"),
+  /** この返信で追加した参考資料（docs/designdoc/reply-attachments.md の「API」）。省略時は空、0〜5 件 */
+  attachments: attachmentsInputSchema,
 });
 export type GenerateReplyDraftInput = z.input<typeof generateReplyDraftInputSchema>;
 export type ParsedGenerateReplyDraftInput = z.output<typeof generateReplyDraftInputSchema>;

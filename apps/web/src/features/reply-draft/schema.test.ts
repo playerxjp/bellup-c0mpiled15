@@ -1,5 +1,6 @@
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { describe, expect, it } from "vitest";
+import { ATTACHMENT_MESSAGES } from "./attachments/schema";
 import {
   generateReplyDraftInputSchema,
   INSTRUCTION_MAX_LENGTH,
@@ -270,5 +271,37 @@ describe("照合の結果とソースの出どころ", () => {
   it("Prisma の enum と同じ値", () => {
     expect(replyDraftMatchStatusSchema.options).toEqual(["matched", "provisional"]);
     expect(replyDraftSourceOriginSchema.options).toEqual(["source", "reply_target", "instruction"]);
+  });
+});
+
+describe("generateReplyDraftInputSchema の attachments", () => {
+  const attachment = {
+    method: "paste",
+    kind: "internal_chat",
+    name: "貼り付けた会話 1",
+    body: "会話",
+    pageOffsets: [],
+  };
+  const input = (attachments?: unknown[]) => ({ targetText: "a", instruction: "", attachments });
+
+  it("省略すると空", () => {
+    const result = generateReplyDraftInputSchema.parse({ targetText: "a", instruction: "" });
+    expect(result.attachments).toEqual([]);
+  });
+
+  it("5 件は通る", () => {
+    const result = generateReplyDraftInputSchema.safeParse(input(Array.from({ length: 5 }, () => attachment)));
+    expect(result.success).toBe(true);
+    expect(result.data?.attachments).toHaveLength(5);
+  });
+
+  it("6 件は「追加できるのは 5 件までです」", () => {
+    expect(fieldErrors(input(Array.from({ length: 6 }, () => attachment))).attachments).toEqual([
+      ATTACHMENT_MESSAGES.tooMany,
+    ]);
+  });
+
+  it("1 件でも通らなければ attachments の誤りになる", () => {
+    expect(fieldErrors(input([{ ...attachment, body: " " }])).attachments).toBeDefined();
   });
 });
