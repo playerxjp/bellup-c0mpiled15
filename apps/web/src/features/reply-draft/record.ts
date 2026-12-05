@@ -71,31 +71,63 @@ export type ReplyDraftRecord = {
   model: string;
 };
 
-/** 返信案と参照したソースを保存する */
+/** 返信対象・指示の引用を保存するときの名前（資料の名前の代わり） */
+export const NON_SOURCE_ORIGIN_NAMES = {
+  reply_target: "返信対象",
+  instruction: "返信の指示",
+} as const satisfies Record<Exclude<ReplyDraftSourceOrigin, "source">, string>;
+
+/**
+ * 参照したソースを保存する行にする。返信対象・指示は `sourceId`・`kind` を null、名前を「返信対象」「返信の指示」にする。
+ * 登録済みの資料（`origin = source`）で `kind` が null なら例外を投げる
+ */
+function toSourceRow({ ref, origin, sourceId, kind, name, quote }: ReplyDraftRecord["sources"][number]) {
+  if (origin === "source") {
+    if (kind === null) throw new Error(`reply draft source ${ref} has origin "source" but no kind`);
+    return { ref, origin, sourceId, kind, name, quote };
+  }
+  return { ref, origin, sourceId: null, kind: null, name: NON_SOURCE_ORIGIN_NAMES[origin], quote };
+}
+
+/**
+ * 返信案と参照したソースを保存する。`reply_draft` と `reply_draft_source` だけに書き、
+ * 仮の案件・推測した相手を `client`・`contact`・`project` のテーブルには作らない
+ */
 export async function saveReplyDraft(db: Db, record: ReplyDraftRecord): Promise<{ id: string }> {
+  // 書き込む前に検証し、kind のない資料を 1 行も保存しない
+  const sources = record.sources.map(toSourceRow);
+
   return db.replyDraft.create({
     data: {
       organizationId: record.organizationId,
       userId: record.userId,
+      matchStatus: record.matchStatus,
       contactId: record.contactId,
       projectId: record.projectId,
       clientName: record.clientName,
       contactName: record.contactName,
       contactTitle: record.contactTitle,
+      contactInferred: record.contactInferred,
       projectName: record.projectName,
       projectSummary: record.projectSummary,
       targetText: record.targetText,
       instruction: record.instruction,
-      generatedSegments: record.segments.map(({ text, refs }) => ({ text, refs: [...refs] })),
+      generatedSegments: toJsonSegments(record.segments),
       generatedText: record.generatedText,
-      sourceCount: record.sources.length,
+      // null は書かず、列の既定（NULL）に任せる（Prisma の Json? には null を直接渡せない）
+      ...(record.knownItems !== null && { knownItems: toJsonSegments(record.knownItems) }),
+      ...(record.pendingItems !== null && { pendingItems: [...record.pendingItems] }),
+      // 資料の根拠の件数（#24 の「資料の根拠を含む割合」の意味を変えないよう、返信対象・指示は数えない）
+      sourceCount: sources.filter((source) => source.origin === "source").length,
       model: record.model,
-      sources: {
-        create: record.sources.map(({ ref, sourceId, kind, name, quote }) => ({ ref, sourceId, kind, name, quote })),
-      },
+      sources: { create: sources },
     },
     select: { id: true },
   });
+}
+
+function toJsonSegments(segments: readonly NumberedSegment[]) {
+  return segments.map(({ text, refs }) => ({ text, refs: [...refs] }));
 }
 
 /**
