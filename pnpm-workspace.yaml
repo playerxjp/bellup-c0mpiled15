@@ -30,3 +30,11 @@ allowBuilds:
 
 # package.json の engines（Node 26）と異なる Node でのインストールを止める
 engineStrict: true
+
+# --- 依存の版の上書き ---
+# 追加するときは理由を書き、親パッケージを上げたら外せるか見直す。
+overrides:
+  # Dependabot alert #1（ReDoS in Schema.TemplateLiteral、3.22.0 以下が対象）。
+  # prisma@7.10.1（最新）→ @prisma/config が effect@3.20.0 を固定しているため上書きする。
+  # 「>=3.22.1」だと effect 4 系（latest）に上がり @prisma/config と互換がなくなるので、3 系に留める。
+  effect: ^3.22.1
