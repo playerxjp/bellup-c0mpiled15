@@ -137,6 +137,8 @@ test.describe("ログイン後", () => {
   test("画面で登録したものが返信案の照合と根拠に使われ、編集は次の生成に効き、削除すると使われなくなる", {
     tag: "@seed",
   }, async ({ page, context }) => {
+    // 登録・編集・削除と 3 回の生成を 1 つの流れで通すので、既定の 30 秒では足りない
+    test.setTimeout(120_000);
     // --- クライアント・相手・案件・資料を画面で登録する ---
     await page.goto("/clients/new");
     await nameField(page).fill(CLIENT_NAME);
@@ -244,11 +246,14 @@ test.describe("ログイン後", () => {
     });
     const edited = `${generated}\n\nご不明な点があればお知らせください。`;
     await page.getByLabel("コピーする文").fill(edited);
+    // コピーの記録（Server Action の POST）の応答を待ち、成功したこととエラーがないことを確かめる
+    const recordCopy = page.waitForResponse(
+      (response) => response.request().method() === "POST" && response.request().headers()["next-action"] !== undefined,
+    );
     await page.getByRole("button", { name: "コピー", exact: true }).click();
+    expect((await recordCopy).status()).toBe(200);
     await expect(page.getByRole("status")).toHaveText("返信案をクリップボードにコピーしました");
     await expect.poll(() => clipboardWrites(page)).toEqual([generated, edited]);
-    // コピーの記録（Server Action）が終わるのを待ってから、エラーがないことを確かめる
-    await page.waitForLoadState("networkidle");
     expect(consoleErrors).toEqual([]);
 
     // --- 削除してから同じ返信対象で生成すると、登録済みの案件が見つからない ---
