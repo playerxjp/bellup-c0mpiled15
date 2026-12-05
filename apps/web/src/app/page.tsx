@@ -1,5 +1,7 @@
 import { headers } from "next/headers";
+import Link from "next/link";
 import { SiteHeader } from "@/components/site-header";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatOrganizationSummary } from "@/features/organization/summary";
 import { auth } from "@/server/auth";
@@ -15,13 +17,22 @@ const showSampleData = process.env.VERCEL_ENV !== "production";
 export default async function HomePage() {
   const session = await auth.api.getSession({ headers: await headers() });
   const header = <SiteHeader email={session?.user.email} actions={<LogoutButton />} />;
+  // 登録の画面（docs/designdoc/registration.md）。未ログインで開くとログインに移る
+  const registryLink = (
+    <nav aria-label="登録">
+      <Button asChild variant="outline">
+        <Link href="/clients">クライアント</Link>
+      </Button>
+    </nav>
+  );
 
   if (!showSampleData) {
     return (
       <>
         {header}
-        <main className="mx-auto w-full max-w-3xl px-4 py-10">
+        <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10">
           <h1 className="text-2xl font-semibold tracking-tight">bellup</h1>
+          {registryLink}
         </main>
       </>
     );
@@ -37,6 +48,7 @@ export default async function HomePage() {
       {header}
       <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10">
         <h1 className="text-2xl font-semibold tracking-tight">bellup</h1>
+        {registryLink}
         <Card>
           <CardHeader>
             <CardTitle>
