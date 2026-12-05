@@ -1,0 +1,20 @@
+name: 要望メモ
+description: 困っていること・やりたいことを、形を気にせずそのまま書く（/intake で機能要望に整える）
+labels: ["intake"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        箇条書きでも、会議メモの貼り付けでも構いません。足りないことは `/intake #<この issue の番号>` を実行したエージェントがコメントで質問します。
+  - type: textarea
+    id: request
+    attributes:
+      label: 要望
+      description: 誰が、何に困っていて、どうなるとよいか。分かる範囲で
+    validations:
+      required: true
+  - type: textarea
+    id: material
+    attributes:
+      label: 参考資料
+      description: 画面のスクリーンショット、会議メモ、関連する issue など（任意）
