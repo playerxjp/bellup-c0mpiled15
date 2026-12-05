@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-// 入口の守り（bootstrap 3.6）。Preview で初回に確かめる。
+// 入口の守り（bootstrap 3.6）。Preview で確かめる。
 
 test("セキュリティヘッダーが付いている", async ({ request }) => {
   const response = await request.get("/");
@@ -10,20 +10,20 @@ test("セキュリティヘッダーが付いている", async ({ request }) => 
   expect(headers["content-security-policy-report-only"]).toContain("frame-ancestors 'none'");
 });
 
-// 同じ IP からの試行を数えるため、ほかのログインテストとは別に実行する
-// 制限は IP 単位で数えるため、1 つのプロジェクトでだけ実行する
-test("ログインの試行を上限まで繰り返すと拒否される", { tag: "@rate-limit" }, async ({ request }, testInfo) => {
-  test.skip(testInfo.project.name !== "chromium", "IP 単位の制限を共有するため chromium だけで実行する");
-  const attempt = () =>
-    request.post("/api/auth/sign-in/email", {
+// playwright.config.ts の rate-limit プロジェクトで、ほかのテストのあとに 1 回だけ実行する
+test("ログインの試行を上限まで繰り返すと拒否される", { tag: "@rate-limit" }, async ({ request, baseURL }) => {
+  // 上限は 1 分あたり 5 回（apps/web/src/server/auth/index.ts）。直前のログインテストの分も数えられるため、
+  // 「6 回目までに拒否され、拒否された後も拒否が続く」ことを確かめる。
+  const statuses: number[] = [];
+  for (let i = 0; i < 7; i++) {
+    const response = await request.post("/api/auth/sign-in/email", {
+      headers: { origin: baseURL ?? "" },
       data: { email: "rate-limit@example.com", password: "wrong-password" },
     });
-
-  const statuses: number[] = [];
-  for (let i = 0; i < 6; i++) {
-    statuses.push((await attempt()).status());
+    statuses.push(response.status());
   }
-  // 上限は 1 分あたり 5 回（apps/web/src/server/auth/index.ts）
-  expect(statuses.slice(0, 5)).not.toContain(429);
-  expect(statuses.at(-1)).toBe(429);
+  const firstRejected = statuses.indexOf(429);
+  expect(firstRejected, `statuses: ${statuses.join(",")}`).toBeGreaterThanOrEqual(0);
+  expect(firstRejected).toBeLessThan(6);
+  expect(statuses.slice(firstRejected)).toEqual(statuses.slice(firstRejected).map(() => 429));
 });

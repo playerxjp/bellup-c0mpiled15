@@ -21,7 +21,14 @@ export default defineConfig({
       : {},
   },
   projects: [
-    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
-    { name: "mobile", use: { ...devices["Pixel 7"] } },
+    { name: "chromium", grepInvert: /@rate-limit/, use: { ...devices["Desktop Chrome"] } },
+    { name: "mobile", grepInvert: /@rate-limit/, use: { ...devices["Pixel 7"] } },
+    // ログインの試行回数は IP 単位で数えるため、ほかのテストが終わってから 1 回だけ実行する（bootstrap 3.6）
+    {
+      name: "rate-limit",
+      grep: /@rate-limit/,
+      dependencies: ["chromium", "mobile"],
+      use: { ...devices["Desktop Chrome"] },
+    },
   ],
 });
