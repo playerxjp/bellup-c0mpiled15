@@ -275,10 +275,10 @@ reply-draft.md は変えず、ここに挙げる。#29 の実装 PR では reply
 
 | 順 | Issue | 内容 | 触ってよい範囲 | 依存 |
 |---|---|---|---|---|
-| 1 | # | 基盤: Prisma のスキーマとマイグレーション、シード（戸上さん）、zod スキーマと Vitest、型と新しい関数のシグネチャ（中身は `throw new Error("not implemented")`）、`provisional-examples.ts`、型の変更でコンパイルが通らなくなる既存の箇所の最小の修正 | `apps/web/prisma/**`, `apps/web/src/features/reply-draft/{schema,types,provisional,provisional-examples}.ts` と `schema.test.ts`, 2・3 のファイルのシグネチャだけ, 型の変更に伴う `apps/web/src/features/reply-draft/**`・`apps/web/src/app/reply/**` のコンパイルの修正だけ | #33・#34・#37、#30 の基盤 |
-| 2 | # | 照合と記録: `loadReplyContext`・`loadProjectChoices`・`loadOrganizationProject`、`saveReplyDraft` の新しい列 | `apps/web/src/features/reply-draft/{match,record}.ts` と各 `*.test.ts` | 1 |
-| 3 | # | AI と検証: 仮の案件のプロンプト、`validateProvisionalOutput`・`findUnsupportedCommitment`・`numberProvisionalCitations`、スタブ、確認用スクリプト | `apps/web/src/features/reply-draft/{prompt,provisional,stub}.ts` と各 `*.test.ts`, `apps/web/scripts/check-provisional-reply.ts` | 1 |
-| 4 | # | 返信画面と Server Action と E2E: `createReplyDraft` の分岐、`projectScope`、仮の案件の表示と「既存の案件を選ぶ」、E2E | `apps/web/src/app/reply/**`, `apps/web/src/features/reply-draft/service.ts` と `service.test.ts`, `tests/e2e/provisional-reply.spec.ts`, `tests/e2e/reply-draft.spec.ts`（`no_match` の確認の書き換えだけ） | 1・2・3 |
+| 1 | #53 | 基盤: Prisma のスキーマとマイグレーション、シード（戸上さん）、zod スキーマと Vitest、型と新しい関数のシグネチャ（中身は `throw new Error("not implemented")`）、`provisional-examples.ts`、型の変更でコンパイルが通らなくなる既存の箇所の最小の修正 | `apps/web/prisma/**`, `apps/web/src/features/reply-draft/{schema,types,provisional,provisional-examples}.ts` と `schema.test.ts`, 2・3 のファイルのシグネチャだけ, 型の変更に伴う `apps/web/src/features/reply-draft/**`・`apps/web/src/app/reply/**` のコンパイルの修正だけ | #33・#34・#37、#47（#30 の基盤） |
+| 2 | #54 | 照合と記録: `loadReplyContext`・`loadProjectChoices`・`loadOrganizationProject`、`saveReplyDraft` の新しい列 | `apps/web/src/features/reply-draft/{match,record}.ts` と各 `*.test.ts` | 1 |
+| 3 | #55 | AI と検証: 仮の案件のプロンプト、`validateProvisionalOutput`・`findUnsupportedCommitment`・`numberProvisionalCitations`、スタブ、確認用スクリプト | `apps/web/src/features/reply-draft/{prompt,provisional,stub}.ts` と各 `*.test.ts`, `apps/web/scripts/check-provisional-reply.ts` | 1 |
+| 4 | #56 | 返信画面と Server Action と E2E: `createReplyDraft` の分岐、`projectScope`、仮の案件の表示と「既存の案件を選ぶ」、E2E | `apps/web/src/app/reply/**`, `apps/web/src/features/reply-draft/service.ts` と `service.test.ts`, `tests/e2e/provisional-reply.spec.ts`, `tests/e2e/reply-draft.spec.ts`（`no_match` の確認の書き換えだけ） | 1・2・3 |
 
 - 1 は #24 の実装（#33・#34・#37）がすべてマージされてから始める。型を変えると、それらの PR がコンパイルできなくなるため。#30 の基盤のマージも待つ（基盤は #30 → #29 → #28 の順）。
 - 2・3 は 1 のマージ後に並列に渡す。4 は 2・3 のマージ後。
