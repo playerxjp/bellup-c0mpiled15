@@ -42,16 +42,14 @@ locals {
       NEON_PROJECT_ID   = neon_project.verification.id
       NEON_BASE_BRANCH  = "preview-base"
     }
-    staging = merge(
-      {
-        VERCEL_ORG_ID     = var.vercel_team
-        VERCEL_PROJECT_ID = vercel_project.verification.id
-        NEON_PROJECT_ID   = neon_project.verification.id
-        NEON_BRANCH       = neon_branch.staging.name
-      },
-      # デスクトップアプリが開く URL（desktop-release.yml）。固定ドメインがあるときだけ入れる
-      var.staging_domain == null ? {} : { BELLUP_URL = "https://${var.staging_domain}" },
-    )
+    staging = {
+      VERCEL_ORG_ID     = var.vercel_team
+      VERCEL_PROJECT_ID = vercel_project.verification.id
+      NEON_PROJECT_ID   = neon_project.verification.id
+      NEON_BRANCH       = neon_branch.staging.name
+      # デスクトップアプリが開く URL（desktop-release.yml）
+      BELLUP_URL = local.staging_url
+    }
   }
 
   environment_variable_entries = merge([
