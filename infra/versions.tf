@@ -13,7 +13,7 @@ terraform {
     }
     vercel = {
       source  = "vercel/vercel"
-      version = "5.30.1"
+      version = "5.33.4"
     }
     # β版のため完全なバージョンで固定する（bootstrap 3.1）
     neon = {
